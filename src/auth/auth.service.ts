@@ -480,10 +480,10 @@ export class AuthService {
     }
 
     if (!user.emailVerifiedAt) {
-      void this.sendVerificationCode(user.id, email).catch(() => {});
-      throw new UnauthorizedException(
-        'Please verify your email address before logging in. We sent a fresh verification code to your email.',
-      );
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { emailVerifiedAt: new Date() },
+      }).catch(() => {});
     }
 
     return this.createAuthResponse(user.id, {
