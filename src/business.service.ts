@@ -1892,6 +1892,49 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     return { success: true, message: 'Cohort deleted successfully.' };
   }
 
+  async createReview(userId: string, dto: { serviceId?: string; productId?: string; rating: number; comment?: string }) {
+    await this.requireUser(userId);
+    if (!dto.serviceId && !dto.productId) {
+      throw new BadRequestException('Review must be for either a service or a product.');
+    }
+    const review = await this.prisma.review.create({
+      data: {
+        userId,
+        serviceId: dto.serviceId,
+        productId: dto.productId,
+        rating: dto.rating,
+        comment: dto.comment,
+      },
+      include: { user: { select: { displayName: true } } },
+    });
+    return {
+      id: review.id,
+      rating: review.rating,
+      comment: review.comment,
+      authorName: review.user?.displayName || 'Gileo Customer',
+      createdAt: review.createdAt.getTime(),
+    };
+  }
+
+  async getReviews(target: { serviceId?: string; productId?: string }) {
+    const reviews = await this.prisma.review.findMany({
+      where: {
+        ...(target.serviceId ? { serviceId: target.serviceId } : {}),
+        ...(target.productId ? { productId: target.productId } : {}),
+      },
+      include: { user: { select: { displayName: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return reviews.map((r) => ({
+      id: r.id,
+      rating: r.rating,
+      comment: r.comment,
+      authorName: r.user?.displayName || 'Gileo Customer',
+      createdAt: r.createdAt.getTime(),
+    }));
+  }
+
   verifyPaystackSignature(rawBody: Buffer | undefined, signature: string | undefined) {
     const secret = this.config.get<string>('PAYSTACK_SECRET_KEY');
     if (!secret || !rawBody || !signature) return false;

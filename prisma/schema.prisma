@@ -130,6 +130,7 @@ model User {
   conversationMembers  CommunityConversationMember[]
   sentMessages         CommunityMessage[]
   notifications        Notification[] @relation("UserNotifications")
+  reviews              Review[]
 
   @@map("users")
 }
@@ -215,6 +216,7 @@ model Service {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   requests       ServiceRequest[]
+  reviews        Review[]
   @@index([status])
   @@map("services")
 }
@@ -273,6 +275,7 @@ model Product {
   category       ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   variants       ProductVariant[]
   orderItems     OrderItem[]
+  reviews        Review[]
   @@index([categoryId, status])
   @@map("products")
 }
@@ -600,4 +603,24 @@ model Notification {
   @@index([userId, createdAt])
   @@map("notifications")
 }
+
+model Review {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  serviceId String?  @db.Uuid
+  productId String?  @db.Uuid
+  rating    Int
+  comment   String?  @db.VarChar(2000)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service   Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  product   Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([serviceId])
+  @@index([productId])
+  @@map("reviews")
+}
+
 

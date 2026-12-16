@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateOrderDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -176,6 +176,16 @@ export class BusinessController {
   assignTicket(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: AssignSupportTicketDto) { return this.business.assignSupportTicket(r.user.userId, id, dto.assignedTo); }
   @Patch('support/tickets/:id/status') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   updateTicket(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: UpdateStatusDto) { return this.business.updateSupportTicket(r.user.userId, id, dto); }
+
+  @Post('reviews') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createReview(@Req() r: AuthRequest, @Body() dto: CreateReviewDto) {
+    return this.business.createReview(r.user.userId, dto);
+  }
+
+  @Get('reviews')
+  getReviews(@Query('serviceId') serviceId?: string, @Query('productId') productId?: string) {
+    return this.business.getReviews({ serviceId, productId });
+  }
 
   @Get('admin/dashboard') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   adminDashboard(

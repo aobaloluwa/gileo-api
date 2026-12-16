@@ -199,6 +199,13 @@ export class SendMessageDto {
   @IsString() @MinLength(1) @MaxLength(4000) message!: string;
 }
 
+export class CreateReviewDto {
+  @IsOptional() @IsUUID() serviceId?: string;
+  @IsOptional() @IsUUID() productId?: string;
+  @IsInt() @Min(1) @Max(5) rating!: number;
+  @IsOptional() @IsString() @MaxLength(2000) comment?: string;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',
