@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateOrderDto, CreateSupportMessageDto, SetUserPermissionsDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateOrderDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -126,53 +126,29 @@ export class BusinessController {
   joinCommunity(@Req() r: AuthRequest) { return this.business.joinCommunity(r.user.userId); }
   @Get('community/resources') communityResources() { return this.business.communityResources(); }
   @Get('community/members') communityMembers() { return this.business.communityMembers(); }
-  @Get('community/posts')
-  getCommunityPosts(@Req() req: any, @Query('authorId') authorId?: string) {
-    let currentUserId: string | undefined = req.user?.userId;
-    if (!currentUserId && req.headers?.authorization) {
-      try {
-        const token = req.headers.authorization.replace(/^Bearer\s+/i, '');
-        const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString('utf8'));
-        if (payload?.sub) {
-          currentUserId = payload.sub;
-        }
-      } catch {}
-    }
-    return this.business.getCommunityPosts(authorId, currentUserId);
-  }
-  @Get('community/posts/mine') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  getMyCommunityPosts(@Req() r: AuthRequest) { return this.business.getCommunityPosts(r.user.userId, r.user.userId); }
-  @Post('community/posts') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  createCommunityPost(@Req() r: AuthRequest, @Body() dto: { title?: string; content: string; category?: string }) {
-    return this.business.createCommunityPost(r.user.userId, dto);
-  }
-  @Post('community/posts/:id/like') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  likeCommunityPost(@Req() r: AuthRequest, @Param('id') postId: string) {
-    return this.business.likeCommunityPost(r.user.userId, postId);
-  }
-  @Post('community/posts/:id/repost') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  repostCommunityPost(@Req() r: AuthRequest, @Param('id') postId: string) {
-    return this.business.repostCommunityPost(r.user.userId, postId);
-  }
   @Get('community/members/:id/profile')
   getMemberProfile(@Param('id') memberId: string) {
     return this.business.getMemberProfile(memberId);
   }
-  @Post('community/posts/:id/comments') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  commentCommunityPost(@Req() r: AuthRequest, @Param('id') postId: string, @Body() dto: { text: string }) {
-    return this.business.commentCommunityPost(r.user.userId, postId, dto);
+
+  @Get('community/conversations') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getConversations(@Req() r: AuthRequest) {
+    return this.business.getConversations(r.user.userId);
   }
-  @Get('community/connections') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  getUserConnections(@Req() r: AuthRequest) { return this.business.getUserConnections(r.user.userId); }
-  @Post('community/connections/toggle') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  toggleUserConnection(@Req() r: AuthRequest, @Body() dto: { targetUserId: string }) {
-    return this.business.toggleUserConnection(r.user.userId, dto.targetUserId);
+
+  @Post('community/conversations') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createConversation(@Req() r: AuthRequest, @Body() dto: CreateConversationDto) {
+    return this.business.createConversation(r.user.userId, dto);
   }
-  @Get('community/saved-posts') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  getUserSavedPosts(@Req() r: AuthRequest) { return this.business.getUserSavedPosts(r.user.userId); }
-  @Post('community/saved-posts/toggle') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  toggleSavePost(@Req() r: AuthRequest, @Body() dto: { postId: string }) {
-    return this.business.toggleSavePost(r.user.userId, dto.postId);
+
+  @Get('community/conversations/:id/messages') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getMessages(@Req() r: AuthRequest, @Param('id') conversationId: string) {
+    return this.business.getMessages(conversationId, r.user.userId);
+  }
+
+  @Post('community/conversations/:id/messages') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  sendMessage(@Req() r: AuthRequest, @Param('id') conversationId: string, @Body() dto: SendMessageDto) {
+    return this.business.sendMessage(r.user.userId, conversationId, dto.message);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

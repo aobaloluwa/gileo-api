@@ -189,6 +189,16 @@ export class AssignSupportTicketDto {
   @IsOptional() @IsUUID() assignedTo?: string | null;
 }
 
+export class CreateConversationDto {
+  @IsString() @MinLength(2) @MaxLength(160) title!: string;
+  @IsOptional() @IsBoolean() isGroup?: boolean;
+  @IsArray() @IsUUID('4', { each: true }) memberUserIds!: string[];
+}
+
+export class SendMessageDto {
+  @IsString() @MinLength(1) @MaxLength(4000) message!: string;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',

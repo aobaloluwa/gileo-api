@@ -90,36 +90,46 @@ model User {
   passwordHash    String?        @db.VarChar(255)
   displayName     String?        @db.VarChar(100)
   role            UserRole       @default(CUSTOMER)
+
+  // Role & Approval flags (Separate approval processes per user tier)
+  isVerifiedProfessional Boolean @default(false)
+  isHealthcareProvider   Boolean @default(false)
+  isStaff                Boolean @default(false)
+  isManager              Boolean @default(false)
+  isExecutive            Boolean @default(false)
+
+  // Staff & Management attributes
+  department           String?   @db.VarChar(100)
+  jobTitle             String?   @db.VarChar(100)
+  supervisorId         String?   @db.Uuid
+  responsibilities     String?   @db.Text
+
   emailVerifiedAt DateTime?
   phoneVerifiedAt DateTime?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  authIdentities  AuthIdentity[]
-  refreshSessions RefreshSession[]
-  authActionTokens AuthActionToken[]
-  serviceRequests  ServiceRequest[]
-  orders           Order[]
-  payments         Payment[]
-  purchases        LearningPurchase[]
-  entitlements     Entitlement[]
-  supportTickets   SupportTicket[]
-  supportMessages  SupportMessage[]
-  userPermissions  UserPermission[] @relation("UserPermissions")
-  permissionsGranted UserPermission[] @relation("PermissionGrantedBy")
-  communityMembership CommunityMembership?
-  cohortEnrollments CohortEnrollment[]
+  supervisor           User?          @relation("StaffSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  subordinates         User[]         @relation("StaffSupervisor")
+  authIdentities       AuthIdentity[]
+  refreshSessions      RefreshSession[]
+  authActionTokens     AuthActionToken[]
+  serviceRequests      ServiceRequest[]
+  orders               Order[]
+  payments             Payment[]
+  purchases            LearningPurchase[]
+  entitlements         Entitlement[]
+  supportTickets       SupportTicket[]
+  supportMessages      SupportMessage[]
+  userPermissions      UserPermission[] @relation("UserPermissions")
+  permissionsGranted   UserPermission[] @relation("PermissionGrantedBy")
+  communityMembership  CommunityMembership?
+  cohortEnrollments    CohortEnrollment[]
   assignedServiceRequests ServiceRequest[] @relation("AssignedProvider")
-  careOnboardings CareOnboarding[]
-  communityPosts CommunityPost[]
-  postLikes CommunityPostLike[]
-  postComments CommunityPostComment[]
-  postReposts CommunityPostRepost[] @relation("UserPostReposts")
-  savedPosts SavedPost[]
-  notifications Notification[] @relation("UserNotifications")
-  initiatedConnections UserConnection[] @relation("UserInitiatedConnections")
-  receivedConnections UserConnection[] @relation("UserReceivedConnections")
-
+  careOnboardings      CareOnboarding[]
+  conversationMembers  CommunityConversationMember[]
+  sentMessages         CommunityMessage[]
+  notifications        Notification[] @relation("UserNotifications")
 
   @@map("users")
 }
@@ -532,98 +542,46 @@ model CareOnboarding {
   @@map("care_onboarding")
 }
 
-model CommunityPost {
-  id          String                 @id @default(uuid()) @db.Uuid
-  authorId    String                 @db.Uuid
-  authorName  String                 @db.VarChar(120)
-  authorRole  String                 @default("Community Member") @db.VarChar(120)
-  title       String?                @db.VarChar(200)
-  content     String                 @db.Text
-  category    String                 @default("Community Share") @db.VarChar(100)
-  createdAt   DateTime               @default(now())
-  updatedAt   DateTime               @updatedAt
-
-  author      User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  likes       CommunityPostLike[]
-  comments    CommunityPostComment[]
-  reposts     CommunityPostRepost[]
-  savedBy     SavedPost[]
-
-  @@index([authorId, createdAt])
-  @@map("community_posts")
-}
-
-model CommunityPostLike {
+model CommunityConversation {
   id        String        @id @default(uuid()) @db.Uuid
-  postId    String        @db.Uuid
-  userId    String        @db.Uuid
+  title     String        @db.VarChar(160)
+  isGroup   Boolean       @default(true)
   createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
-  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members   CommunityConversationMember[]
+  messages  CommunityMessage[]
 
-  @@unique([postId, userId])
-  @@index([userId])
-  @@map("community_post_likes")
+  @@map("community_conversations")
 }
 
-model CommunityPostComment {
-  id         String        @id @default(uuid()) @db.Uuid
-  postId     String        @db.Uuid
-  authorId   String        @db.Uuid
-  authorName String        @db.VarChar(120)
-  text       String        @db.Text
-  createdAt  DateTime      @default(now())
+model CommunityConversationMember {
+  id             String                @id @default(uuid()) @db.Uuid
+  conversationId String                @db.Uuid
+  userId         String                @db.Uuid
+  joinedAt       DateTime              @default(now())
 
-  post       CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author     User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  conversation   CommunityConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([postId, createdAt])
-  @@index([authorId])
-  @@map("community_post_comments")
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("community_conversation_members")
 }
 
-model SavedPost {
-  id        String        @id @default(uuid()) @db.Uuid
-  userId    String        @db.Uuid
-  postId    String        @db.Uuid
-  createdAt DateTime      @default(now())
+model CommunityMessage {
+  id             String                @id @default(uuid()) @db.Uuid
+  conversationId String                @db.Uuid
+  senderId       String                @db.Uuid
+  message        String                @db.Text
+  createdAt      DateTime              @default(now())
 
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  conversation   CommunityConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User                  @relation(fields: [senderId], references: [id], onDelete: Restrict)
 
-  @@unique([userId, postId])
-  @@index([userId])
-  @@map("saved_posts")
-}
-
-model UserConnection {
-  id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @db.Uuid
-  targetUserId String   @db.Uuid
-  createdAt    DateTime @default(now())
-
-  user         User     @relation("UserInitiatedConnections", fields: [userId], references: [id], onDelete: Cascade)
-  targetUser   User     @relation("UserReceivedConnections", fields: [targetUserId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, targetUserId])
-  @@index([userId])
-  @@index([targetUserId])
-  @@map("user_connections")
-}
-
-model CommunityPostRepost {
-  id        String        @id @default(uuid()) @db.Uuid
-  postId    String        @db.Uuid
-  userId    String        @db.Uuid
-  createdAt DateTime      @default(now())
-
-  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user      User          @relation("UserPostReposts", fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([postId, userId])
-  @@index([userId])
-  @@map("community_post_reposts")
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("community_messages")
 }
 
 model Notification {

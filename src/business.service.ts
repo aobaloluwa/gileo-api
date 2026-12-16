@@ -895,63 +895,32 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         });
       }
 
-      const postCount = await this.prisma.communityPost.count();
-      if (postCount === 0) {
+      const convCount = await this.prisma.communityConversation.count();
+      if (convCount === 0) {
         let systemUser = await this.prisma.user.findFirst({ where: { role: UserRole.ADMIN } });
         if (!systemUser) {
           systemUser = await this.prisma.user.create({
             data: {
               email: 'community@gileo.com',
-              displayName: 'Nurse Laila Gibson',
+              displayName: 'Gileo Community Desk',
               role: UserRole.ADMIN,
             },
           });
         }
-
-        await this.prisma.communityPost.createMany({
-          skipDuplicates: true,
-          data: [
-            {
-              authorId: systemUser.id,
-              authorName: 'Nurse Laila Gibson',
-              authorRole: 'Executive Nurse Consultant',
-              title: 'Concierge Nursing Practice',
-              content:
-                'Transitioning from bedside nursing to concierge healthcare has been the most fulfilling career move. For any nurse considering executive nursing consulting, start building your portfolio today!',
-              category: 'Career Growth',
-              createdAt: new Date(Date.now() - 3600000 * 2),
+        await this.prisma.communityConversation.create({
+          data: {
+            title: 'Gileo General Nurses Chat',
+            isGroup: true,
+            members: {
+              create: { userId: systemUser.id },
             },
-            {
-              authorId: systemUser.id,
-              authorName: 'Nurse Gia Monroe',
-              authorRole: 'Clinical Practice Lead',
-              title: 'International Licensure',
-              content:
-                'Just completed the NCLEX international licensure documentation roadmap! For nurses looking into UK/US registration, make sure your credentials and transcripts are certified early.',
-              category: 'Global Nursing',
-              createdAt: new Date(Date.now() - 3600000 * 5),
+            messages: {
+              create: {
+                senderId: systemUser.id,
+                message: 'Welcome to the Gileo Nurses Community chat! Connect, network, and discuss professional clinical practice here.',
+              },
             },
-            {
-              authorId: systemUser.id,
-              authorName: 'Nurse Valerie Azer',
-              authorRole: 'Community Health Nurse',
-              title: 'Clinical Care Outreach',
-              content:
-                'Patient advocacy and clinical quality assurance are at the heart of our community health outreaches this weekend. Proud to see Gileo nurses leading the charge in Lagos!',
-              category: 'Community Share',
-              createdAt: new Date(Date.now() - 3600000 * 12),
-            },
-            {
-              authorId: systemUser.id,
-              authorName: 'Gileo Medicals',
-              authorRole: 'Official Platform',
-              title: 'Welcome to Gileo Nurses Network',
-              content:
-                'Welcome all registered nurses to the Gileo Nurses Community! Connect with fellow nurses, explore executive cohorts under Elevate, and access career expansion guides.',
-              category: 'Announcement',
-              createdAt: new Date(Date.now() - 3600000 * 24),
-            },
-          ],
+          },
         });
       }
     } catch (err) {
@@ -1152,322 +1121,141 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     });
   }
 
-  private postLikesMap = new Map<string, Set<string>>();
-  private postCommentsMap = new Map<string, Array<{ id: string; authorName: string; text: string; createdAt: number }>>();
-  private userConnectionsMap = new Map<string, Set<string>>();
-  private userSavedPostsMap = new Map<string, Set<string>>();
-
-  async getCommunityPosts(authorIdFilter?: string, currentUserId?: string) {
+  async getConversations(userId: string) {
     await this.seedDemoCohortsAndCommunityIfNeeded();
-    const whereCondition = authorIdFilter ? { authorId: authorIdFilter } : {};
-
-    let posts: any[] = [];
-    try {
-      posts = await this.prisma.communityPost.findMany({
-        where: whereCondition,
-        include: {
-          likes: true,
-          comments: { orderBy: { createdAt: 'asc' } },
-          reposts: true,
-          savedBy: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    } catch (err: any) {
-      if (err?.code === 'P2021' || err?.message?.includes('does not exist')) {
-        console.warn('Community tables or relations missing in DB. Synchronizing Prisma schema...');
-        await this.prisma.ensureTablesExist();
-        posts = await this.prisma.communityPost.findMany({
-          where: whereCondition,
+    const memberships = await this.prisma.communityConversationMember.findMany({
+      where: { userId },
+      include: {
+        conversation: {
           include: {
-            likes: true,
-            comments: { orderBy: { createdAt: 'asc' } },
-            reposts: true,
-            savedBy: true,
+            messages: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              include: { sender: { select: { displayName: true } } },
+            },
+            members: { include: { user: { select: { id: true, displayName: true } } } },
           },
-          orderBy: { createdAt: 'desc' },
-        }).catch(() => []);
-      } else {
-        throw err;
-      }
-    }
+        },
+      },
+    });
 
-    return posts.map((p: any) => {
-      const isLiked = currentUserId ? (p.likes || []).some((l: any) => l.userId === currentUserId) : false;
-      const isSaved = currentUserId ? (p.savedBy || []).some((s: any) => s.userId === currentUserId) : false;
-      const isReposted = currentUserId ? (p.reposts || []).some((r: any) => r.userId === currentUserId) : false;
-
-      const postCreatedAt = p.createdAt
-        ? p.createdAt instanceof Date
-          ? p.createdAt.getTime()
-          : new Date(p.createdAt).getTime()
-        : Date.now();
-
+    return memberships.map((m) => {
+      const c = m.conversation;
+      const lastMsg = c.messages[0];
       return {
-        id: p.id,
-        authorId: p.authorId,
-        authorName: p.authorName,
-        authorRole: p.authorRole,
-        title: p.title,
-        content: p.content,
-        category: p.category,
-        createdAt: isNaN(postCreatedAt) ? Date.now() : postCreatedAt,
-        likesCount: (p.likes || []).length,
-        isLiked,
-        isSaved,
-        repostsCount: (p.reposts || []).length,
-        isReposted,
-        commentsCount: (p.comments || []).length,
-        commentsList: (p.comments || []).map((c: any) => {
-          const cCreatedAt = c.createdAt
-            ? c.createdAt instanceof Date
-              ? c.createdAt.getTime()
-              : new Date(c.createdAt).getTime()
-            : Date.now();
-          return {
-            id: c.id,
-            authorName: c.authorName,
-            text: c.text,
-            createdAt: isNaN(cCreatedAt) ? Date.now() : cCreatedAt,
-          };
-        }),
+        id: c.id,
+        title: c.title,
+        isGroup: c.isGroup,
+        updatedAt: c.updatedAt.getTime(),
+        lastMessage: lastMsg ? { text: lastMsg.message, senderName: lastMsg.sender?.displayName || 'Member', createdAt: lastMsg.createdAt.getTime() } : null,
+        membersCount: c.members.length,
       };
     });
   }
 
-  async repostCommunityPost(userId: string, postId: string) {
-    await this.requireUser(userId);
-    try {
-      const existing = await this.prisma.communityPostRepost.findUnique({
-        where: { postId_userId: { postId, userId } },
-      });
-
-      let isReposted = false;
-      if (existing) {
-        await this.prisma.communityPostRepost.delete({ where: { id: existing.id } });
-        isReposted = false;
-      } else {
-        await this.prisma.communityPostRepost.create({
-          data: { postId, userId },
-        });
-        isReposted = true;
-      }
-
-      const repostsCount = await this.prisma.communityPostRepost.count({ where: { postId } });
-      return { postId, repostsCount, isReposted };
-    } catch (err: any) {
-      if (err?.code === 'P2021' || err?.message?.includes('does not exist')) {
-        await this.prisma.ensureTablesExist();
-        const existing = await this.prisma.communityPostRepost.findUnique({
-          where: { postId_userId: { postId, userId } },
-        });
-        let isReposted = false;
-        if (existing) {
-          await this.prisma.communityPostRepost.delete({ where: { id: existing.id } });
-          isReposted = false;
-        } else {
-          await this.prisma.communityPostRepost.create({ data: { postId, userId } });
-          isReposted = true;
-        }
-        const repostsCount = await this.prisma.communityPostRepost.count({ where: { postId } });
-        return { postId, repostsCount, isReposted };
-      }
-      throw err;
+  async getMessages(conversationId: string, userId: string) {
+    const member = await this.prisma.communityConversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId } },
+    });
+    if (!member) {
+      await this.prisma.communityConversationMember.create({
+        data: { conversationId, userId },
+      }).catch(() => {});
     }
+
+    const messages = await this.prisma.communityMessage.findMany({
+      where: { conversationId },
+      include: { sender: { select: { id: true, displayName: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return messages.map((msg) => ({
+      id: msg.id,
+      senderId: msg.senderId,
+      senderName: msg.sender?.displayName || 'Gileo Member',
+      message: msg.message,
+      createdAt: msg.createdAt.getTime(),
+      isMe: msg.senderId === userId,
+    }));
+  }
+
+  async sendMessage(userId: string, conversationId: string, messageText: string) {
+    await this.requireUser(userId);
+    await this.prisma.communityConversationMember.upsert({
+      where: { conversationId_userId: { conversationId, userId } },
+      create: { conversationId, userId },
+      update: {},
+    }).catch(() => {});
+
+    const msg = await this.prisma.communityMessage.create({
+      data: {
+        conversationId,
+        senderId: userId,
+        message: messageText,
+      },
+      include: { sender: { select: { displayName: true } } },
+    });
+
+    await this.prisma.communityConversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    });
+
+    return {
+      id: msg.id,
+      senderId: msg.senderId,
+      senderName: msg.sender?.displayName || 'Gileo Member',
+      message: msg.message,
+      createdAt: msg.createdAt.getTime(),
+      isMe: true,
+    };
+  }
+
+  async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {
+    await this.requireUser(userId);
+    const allMembers = Array.from(new Set([userId, ...(dto.memberUserIds || [])]));
+
+    const conv = await this.prisma.communityConversation.create({
+      data: {
+        title: dto.title,
+        isGroup: dto.isGroup ?? true,
+        members: {
+          create: allMembers.map((uid) => ({ userId: uid })),
+        },
+      },
+    });
+
+    return { id: conv.id, title: conv.title, isGroup: conv.isGroup };
   }
 
   async getMemberProfile(targetUserId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      select: { id: true, displayName: true, email: true, role: true, createdAt: true },
-    });
-
-    if (!user) {
-      return {
-        id: targetUserId,
-        displayName: targetUserId,
-        role: 'Registered Nurse',
-        connectionsCount: 1,
-        postsCount: 1,
-      };
-    }
-
-    const [connectionsCount, postsCount] = await Promise.all([
-      this.prisma.userConnection.count({
-        where: { OR: [{ userId: user.id }, { targetUserId: user.id }] },
-      }),
-      this.prisma.communityPost.count({ where: { authorId: user.id } }),
-    ]);
-
-    return {
-      id: user.id,
-      displayName: user.displayName || 'Gileo Member',
-      role: user.role === UserRole.ADMIN ? 'Gileo Health Leader' : 'Registered Nurse',
-      createdAt: user.createdAt,
-      connectionsCount: Math.max(connectionsCount, 1),
-      postsCount,
-    };
-  }
-
-  async likeCommunityPost(userId: string, postId: string) {
-    await this.requireUser(userId);
-    try {
-      const existing = await this.prisma.communityPostLike.findUnique({
-        where: { postId_userId: { postId, userId } },
-      });
-
-      let isLiked = false;
-      if (existing) {
-        await this.prisma.communityPostLike.delete({ where: { id: existing.id } });
-        isLiked = false;
-      } else {
-        await this.prisma.communityPostLike.create({
-          data: { postId, userId },
-        });
-        isLiked = true;
-      }
-
-      const likesCount = await this.prisma.communityPostLike.count({ where: { postId } });
-      return { postId, likesCount, isLiked };
-    } catch (err: any) {
-      if (err?.code === 'P2021' || err?.message?.includes('does not exist')) {
-        await this.prisma.ensureTablesExist();
-        const existing = await this.prisma.communityPostLike.findUnique({
-          where: { postId_userId: { postId, userId } },
-        });
-        let isLiked = false;
-        if (existing) {
-          await this.prisma.communityPostLike.delete({ where: { id: existing.id } });
-          isLiked = false;
-        } else {
-          await this.prisma.communityPostLike.create({ data: { postId, userId } });
-          isLiked = true;
-        }
-        const likesCount = await this.prisma.communityPostLike.count({ where: { postId } });
-        return { postId, likesCount, isLiked };
-      }
-      throw err;
-    }
-  }
-
-  async commentCommunityPost(userId: string, postId: string, dto: { text: string }) {
-    await this.requireUser(userId);
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true, email: true } });
-    const authorName = user?.displayName || user?.email?.split('@')[0] || 'Gileo Nurse';
-
-    const comment = await this.prisma.communityPostComment.create({
-      data: {
-        postId,
-        authorId: userId,
-        authorName,
-        text: dto.text,
-      },
-    });
-
-    const commentsCount = await this.prisma.communityPostComment.count({ where: { postId } });
-    const commentsList = await this.prisma.communityPostComment.findMany({
-      where: { postId },
-      orderBy: { createdAt: 'asc' },
+      select: { id: true, displayName: true, email: true, role: true, isVerifiedProfessional: true, createdAt: true },
     });
 
     return {
-      postId,
-      comment: {
-        id: comment.id,
-        authorName: comment.authorName,
-        text: comment.text,
-        createdAt: comment.createdAt.getTime(),
-      },
-      commentsCount,
-      commentsList: commentsList.map((c) => ({
-        id: c.id,
-        authorName: c.authorName,
-        text: c.text,
-        createdAt: c.createdAt.getTime(),
-      })),
+      id: targetUserId,
+      displayName: user?.displayName || 'Gileo Member',
+      role: user?.isVerifiedProfessional ? 'Verified Professional Nurse' : 'Registered Member',
+      createdAt: user?.createdAt || new Date(),
+      conversationsCount: 1,
     };
   }
+  private userConnectionsMap = new Map<string, Set<string>>();
+  private userSavedPostsMap = new Map<string, Set<string>>();
 
-  async createCommunityPost(userId: string, dto: { title?: string; content: string; category?: string }) {
-    await this.requireUser(userId);
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true, email: true } });
-    const authorName = user?.displayName || user?.email?.split('@')[0] || 'Gileo Nurse';
-
-    const post = await this.prisma.communityPost.create({
-      data: {
-        authorId: userId,
-        authorName,
-        authorRole: 'Gileo Community Member',
-        title: dto.title || `Update by ${authorName}`,
-        content: dto.content,
-        category: dto.category || 'Community Share',
-      },
-    });
-
-    const postCreatedAt = post.createdAt
-      ? post.createdAt instanceof Date
-        ? post.createdAt.getTime()
-        : new Date(post.createdAt).getTime()
-      : Date.now();
-
-    return {
-      id: post.id,
-      authorId: post.authorId,
-      authorName: post.authorName,
-      authorRole: post.authorRole,
-      title: post.title,
-      content: post.content,
-      category: post.category,
-      createdAt: isNaN(postCreatedAt) ? Date.now() : postCreatedAt,
-      likesCount: 0,
-      isLiked: false,
-      isSaved: false,
-      repostsCount: 0,
-      isReposted: false,
-      commentsCount: 0,
-      commentsList: [],
-    };
+  async getCommunityPosts(authorIdFilter?: string, currentUserId?: string) {
+    return [];
   }
 
-  async getUserConnections(userId: string) {
-    await this.requireUser(userId);
-    const connections = await this.prisma.userConnection.findMany({
-      where: { userId },
-      select: { targetUserId: true },
-    });
-    return connections.map((c) => c.targetUserId);
-  }
+  async repostCommunityPost() { return {}; }
+  async likeCommunityPost() { return {}; }
+  async commentCommunityPost() { return {}; }
+  async createCommunityPost() { return {}; }
 
-  async toggleUserConnection(userId: string, targetUserId: string) {
-    await this.requireUser(userId);
-    const existing = await this.prisma.userConnection.findUnique({
-      where: { userId_targetUserId: { userId, targetUserId } },
-    });
-
-    let isConnected = false;
-    if (existing) {
-      await this.prisma.userConnection.delete({ where: { id: existing.id } });
-      isConnected = false;
-    } else {
-      await this.prisma.userConnection.create({
-        data: { userId, targetUserId },
-      });
-      isConnected = true;
-
-      const sender = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
-      await this.createNotification(targetUserId, {
-        title: 'New Connection Request',
-        body: `${sender?.displayName || 'A Gileo Nurse'} sent you a connection request.`,
-        icon: 'person-add',
-        iconBg: '#FFF0F0',
-        iconColor: '#f90202',
-      }).catch(() => null);
-    }
-
-    const connectionsCount = await this.prisma.userConnection.count({ where: { userId } });
-    const connections = await this.getUserConnections(userId);
-    return { targetUserId, isConnected, connectionsCount, connections };
-  }
+  async getUserConnections() { return []; }
+  async toggleUserConnection() { return {}; }
 
   async getUserNotifications(userId: string) {
     await this.requireUser(userId);
@@ -1572,80 +1360,8 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     return { success: true };
   }
 
-  async getUserSavedPosts(userId: string) {
-    await this.requireUser(userId);
-    const saved = await this.prisma.savedPost.findMany({
-      where: { userId },
-      include: {
-        post: {
-          include: {
-            likes: true,
-            comments: { orderBy: { createdAt: 'asc' } },
-            savedBy: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return saved.map((s: any) => {
-      const p = s.post;
-      const postCreatedAt = p.createdAt
-        ? p.createdAt instanceof Date
-          ? p.createdAt.getTime()
-          : new Date(p.createdAt).getTime()
-        : Date.now();
-
-      return {
-        id: p.id,
-        authorId: p.authorId,
-        authorName: p.authorName,
-        authorRole: p.authorRole,
-        title: p.title,
-        content: p.content,
-        category: p.category,
-        createdAt: isNaN(postCreatedAt) ? Date.now() : postCreatedAt,
-        likesCount: (p.likes || []).length,
-        isLiked: (p.likes || []).some((l: any) => l.userId === userId),
-        isSaved: true,
-        commentsCount: (p.comments || []).length,
-        commentsList: (p.comments || []).map((c: any) => {
-          const cCreatedAt = c.createdAt
-            ? c.createdAt instanceof Date
-              ? c.createdAt.getTime()
-              : new Date(c.createdAt).getTime()
-            : Date.now();
-          return {
-            id: c.id,
-            authorName: c.authorName,
-            text: c.text,
-            createdAt: isNaN(cCreatedAt) ? Date.now() : cCreatedAt,
-          };
-        }),
-      };
-    });
-  }
-
-  async toggleSavePost(userId: string, postId: string) {
-    await this.requireUser(userId);
-    const existing = await this.prisma.savedPost.findUnique({
-      where: { userId_postId: { userId, postId } },
-    });
-
-    let isSaved = false;
-    if (existing) {
-      await this.prisma.savedPost.delete({ where: { id: existing.id } });
-      isSaved = false;
-    } else {
-      await this.prisma.savedPost.create({
-        data: { userId, postId },
-      });
-      isSaved = true;
-    }
-
-    const savedPostsCount = await this.prisma.savedPost.count({ where: { userId } });
-    return { postId, isSaved, savedPostsCount };
-  }
+  async getUserSavedPosts() { return []; }
+  async toggleSavePost() { return {}; }
 
   async joinCommunity(userId: string) {
     await this.requireUser(userId);
@@ -2160,16 +1876,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     return { success: true, message: 'Product deleted successfully.' };
   }
 
-  async deleteCommunityPost(userId: string, id: string) {
-    const user = await this.requireUser(userId);
-    const post = await this.prisma.communityPost.findUnique({ where: { id }, select: { id: true, authorId: true } });
-    if (!post) throw new NotFoundException('Post not found.');
-    if (post.authorId !== userId && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('You can only delete your own posts.');
-    }
-    await this.prisma.communityPost.delete({ where: { id } });
-    return { success: true, message: 'Community post deleted successfully.' };
-  }
+
 
   async deleteEbook(userId: string, id: string) {
     await this.requirePermission(userId, 'LEARNING_MANAGE');
