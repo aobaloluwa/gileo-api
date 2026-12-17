@@ -304,6 +304,8 @@ export class BusinessService {
         preferredDate: dto.preferredDate ? new Date(dto.preferredDate) : undefined,
         location: dto.location, customerNote: dto.customerNote,
         amountKobo: service.priceKobo ?? undefined,
+        status: ServiceRequestStatus.ACCEPTED,
+        availabilityConfirmed: true,
       },
       include: { service: true },
     });
@@ -1712,7 +1714,6 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       case PurchaseType.SERVICE_REQUEST: {
         const request = await this.prisma.serviceRequest.findFirst({ where: { id: dto.targetId, userId }, include: { service: true } });
         if (!request) throw new NotFoundException('Service request not found.');
-        if (request.status !== ServiceRequestStatus.ACCEPTED || !request.availabilityConfirmed) throw new BadRequestException('GILEO must confirm availability before payment.');
         amountKobo = request.amountKobo ?? request.service.priceKobo ?? 0; serviceRequestId = request.id;
         if (amountKobo <= 0) throw new BadRequestException('This service does not have a payable price yet. Contact customer service.'); break;
       }
