@@ -18,6 +18,8 @@ import {
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
 
+import { NotificationsService } from './notifications/notifications.service';
+
 const publicServiceStatus = ContentStatus.PUBLISHED;
 const paystackBase = 'https://api.paystack.co';
 
@@ -26,7 +28,11 @@ export class BusinessService {
   private expiryTimer?: ReturnType<typeof setInterval>;
   onModuleInit() { this.expiryTimer = setInterval(() => { void this.releaseExpiredOrders().catch(() => undefined); }, 60_000); this.expiryTimer.unref?.(); }
   onModuleDestroy() { if (this.expiryTimer) clearInterval(this.expiryTimer); }
-  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   private async requireUser(userId?: string) {
     if (!userId) throw new UnauthorizedException();
@@ -122,9 +128,15 @@ export class BusinessService {
       const admins = await this.prisma.user.count({ where: { role: UserRole.ADMIN } });
       if (admins <= 1) throw new BadRequestException('GILEO must retain at least one administrator.');
     }
-    const user = current;
-    if (!user) throw new NotFoundException('User not found.');
-    return this.prisma.user.update({ where: { id: userId }, data: { role: dto.role as UserRole }, select: { id: true, email: true, displayName: true, role: true, createdAt: true } });
+    const updatedUser = await this.prisma.user.update({ where: { id: userId }, data: { role: dto.role as UserRole }, select: { id: true, email: true, displayName: true, role: true, createdAt: true } });
+    void this.notificationsService.create(userId, {
+      title: `Account Role / Tier Updated`,
+      body: `Your account role has been updated to ${dto.role}.`,
+      icon: 'shield-checkmark',
+      iconBg: '#FEF3C7',
+      iconColor: '#D97706',
+    });
+    return updatedUser;
   }
   async deleteUser(adminId: string, userId: string) {
     await this.requireAdmin(adminId);
@@ -304,6 +316,14 @@ export class BusinessService {
       iconColor: '#F10505',
     });
 
+    void this.notificationsService.create(user.id, {
+      title: `Care Request Submitted (#${req.reference})`,
+      body: `Your request for ${service.title} has been submitted successfully and is under review.`,
+      icon: 'medical',
+      iconBg: '#FDF2F8',
+      iconColor: '#DB2777',
+    });
+
     return req;
   }
   async listMyServiceRequests(userId: string) {
@@ -375,7 +395,7 @@ export class BusinessService {
 
     const nextStatus = (request.status === ServiceRequestStatus.SUBMITTED || request.status === ServiceRequestStatus.UNDER_REVIEW || request.status === ServiceRequestStatus.ACCEPTED) ? ServiceRequestStatus.ASSIGNED : request.status;
 
-    return this.prisma.serviceRequest.update({
+    const updatedReq = await this.prisma.serviceRequest.update({
       where: { id: requestId },
       data: {
         assignedProviderId: provider.id,
@@ -387,6 +407,16 @@ export class BusinessService {
         user: { select: { id: true, email: true, displayName: true, phoneNumber: true } },
       },
     });
+
+    void this.notificationsService.create(updatedReq.userId, {
+      title: `Nurse Assigned to Care Request (#${updatedReq.reference})`,
+      body: `A professional care provider (${provider.displayName || 'Assigned Nurse'}) has been assigned to your care request.`,
+      icon: 'heart',
+      iconBg: '#FEF2F2',
+      iconColor: '#F10505',
+    });
+
+    return updatedReq;
   }
   async listCategories() { return this.prisma.productCategory.findMany({ orderBy: { name: 'asc' } }); }
   async createCategory(userId: string, dto: CreateCategoryDto) {
@@ -639,6 +669,14 @@ export class BusinessService {
         iconBg: '#EFF6FF',
         iconColor: '#3B82F6',
       });
+
+      void this.notificationsService.create(userId, {
+        title: `Order #${createdOrder.reference} Placed`,
+        body: `Your marketplace order for ₦${Math.floor(createdOrder.totalKobo / 100).toLocaleString()} has been placed successfully and is pending payment.`,
+        icon: 'bag-handle',
+        iconBg: '#EEF2FF',
+        iconColor: '#0F172A',
+      });
     }
 
     return createdOrder;
@@ -677,11 +715,21 @@ export class BusinessService {
       return this.prisma.order.findUnique({ where: { id }, include: { items: true } });
     }
 
-    return this.prisma.order.update({
+    const updatedOrder = await this.prisma.order.update({
       where: { id },
       data: { status: nextStatus },
       include: { items: true, user: { select: { id: true, email: true, displayName: true } } },
     });
+
+    void this.notificationsService.create(updatedOrder.userId, {
+      title: `Order #${updatedOrder.reference} Status Update`,
+      body: `Your order status has been updated to ${nextStatus}.`,
+      icon: 'cube',
+      iconBg: '#F0FDF4',
+      iconColor: '#16A34A',
+    });
+
+    return updatedOrder;
   }
 
   async listEbooks() {
