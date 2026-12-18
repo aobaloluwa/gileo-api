@@ -48,6 +48,15 @@ export class BusinessService {
     if (!grant) throw new ForbiddenException(`The ${permission} permission is required.`);
     return user;
   }
+  private async requireVerifiedProfessional(userId: string) {
+    const user = await this.requireUser(userId);
+    if (user.role === UserRole.ADMIN) return user;
+    const profile = await this.prisma.user.findUnique({ where: { id: userId }, select: { isVerifiedProfessional: true, isHealthcareProvider: true } });
+    if (!profile?.isVerifiedProfessional && !profile?.isHealthcareProvider) {
+      throw new ForbiddenException('Access restricted to GILEO Verified Professionals (Nurses Community).');
+    }
+    return user;
+  }
   private ebookStorageRoot() { return resolve(this.config.get<string>('EBOOK_STORAGE_DIR') || join(process.cwd(), 'private-ebooks')); }
   private async releaseExpiredOrders() {
     const now = new Date();
@@ -1172,6 +1181,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async getConversations(userId: string) {
+    await this.requireVerifiedProfessional(userId);
     await this.seedDemoCohortsAndCommunityIfNeeded();
     const memberships = await this.prisma.communityConversationMember.findMany({
       where: { userId },
@@ -1204,6 +1214,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async getMessages(conversationId: string, userId: string) {
+    await this.requireVerifiedProfessional(userId);
     const member = await this.prisma.communityConversationMember.findUnique({
       where: { conversationId_userId: { conversationId, userId } },
     });
@@ -1230,7 +1241,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async sendMessage(userId: string, conversationId: string, messageText: string) {
-    await this.requireUser(userId);
+    await this.requireVerifiedProfessional(userId);
     await this.prisma.communityConversationMember.upsert({
       where: { conversationId_userId: { conversationId, userId } },
       create: { conversationId, userId },
@@ -1259,6 +1270,61 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       createdAt: msg.createdAt.getTime(),
       isMe: true,
     };
+  }
+
+  async editMessage(userId: string, messageId: string, newText: string) {
+    await this.requireVerifiedProfessional(userId);
+    const msg = await this.prisma.communityMessage.findUnique({ where: { id: messageId } });
+    if (!msg) throw new NotFoundException('Message not found.');
+    if (msg.senderId !== userId) throw new ForbiddenException('You can only edit your own messages.');
+
+    const updated = await this.prisma.communityMessage.update({
+      where: { id: messageId },
+      data: { message: newText.trim() },
+    });
+    return { id: updated.id, message: updated.message, success: true };
+  }
+
+  async deleteMessage(userId: string, messageId: string) {
+    await this.requireVerifiedProfessional(userId);
+    const msg = await this.prisma.communityMessage.findUnique({ where: { id: messageId } });
+    if (!msg) throw new NotFoundException('Message not found.');
+    if (msg.senderId !== userId) {
+      await this.requirePermission(userId, 'COMMUNITY_MANAGE');
+    }
+
+    await this.prisma.communityMessage.delete({ where: { id: messageId } });
+    return { success: true, message: 'Message deleted successfully.' };
+  }
+
+  async listElevateCourses(userId: string) {
+    await this.requireVerifiedProfessional(userId);
+    return [
+      {
+        id: 'el-1',
+        title: 'Advanced Nursing Clinical Masterclass',
+        category: 'Masterclass',
+        duration: '4 Hours • CPD Certified',
+        instructor: 'Dr. Elizabeth Vance, RN, PhD',
+        description: 'Comprehensive advanced clinical care masterclass for professional nurses and practitioners.',
+      },
+      {
+        id: 'el-2',
+        title: 'Emergency Triage & Patient Safety Workshop',
+        category: 'Workshop',
+        duration: '2 Days • Hands-on Lab',
+        instructor: 'Chief Nurse Marcus Brody',
+        description: 'Intensive emergency response triage protocol training and hospital-grade safety standards.',
+      },
+      {
+        id: 'el-3',
+        title: 'Pediatric Intensive Care Nursing Specialization',
+        category: 'Certification Course',
+        duration: '6 Weeks • Self-Paced',
+        instructor: 'Prof. Sarah Jenkins',
+        description: 'Specialized neonatal and pediatric clinical care modules with verified professional certification.',
+      },
+    ];
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {

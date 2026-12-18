@@ -151,6 +151,21 @@ export class BusinessController {
     return this.business.sendMessage(r.user.userId, conversationId, dto.message);
   }
 
+  @Patch('community/messages/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  editCommunityMessage(@Req() r: AuthRequest, @Param('id') id: string, @Body('message') message: string) {
+    return this.business.editMessage(r.user.userId, id, message);
+  }
+
+  @Delete('community/messages/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  deleteCommunityMessage(@Req() r: AuthRequest, @Param('id') id: string) {
+    return this.business.deleteMessage(r.user.userId, id);
+  }
+
+  @Get('community/elevate') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  listCommunityElevate(@Req() r: AuthRequest) {
+    return this.business.listElevateCourses(r.user.userId);
+  }
+
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   getUserNotifications(@Req() r: AuthRequest) {
     return this.business.getUserNotifications(r.user.userId);
