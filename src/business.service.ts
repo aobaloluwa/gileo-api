@@ -1187,6 +1187,19 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   async getConversations(userId: string) {
     await this.requireVerifiedProfessional(userId);
     await this.seedDemoCohortsAndCommunityIfNeeded();
+
+    const publicConvs = await this.prisma.communityConversation.findMany({
+      where: { isGroup: true },
+      select: { id: true },
+    });
+    for (const c of publicConvs) {
+      await this.prisma.communityConversationMember.upsert({
+        where: { conversationId_userId: { conversationId: c.id, userId } },
+        create: { conversationId: c.id, userId },
+        update: {},
+      }).catch(() => {});
+    }
+
     const memberships = await this.prisma.communityConversationMember.findMany({
       where: { userId },
       include: {
@@ -1332,7 +1345,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {
-    await this.requireUser(userId);
+    await this.requirePermission(userId, 'COMMUNITY_MANAGE');
     const allMembers = Array.from(new Set([userId, ...(dto.memberUserIds || [])]));
 
     const conv = await this.prisma.communityConversation.create({
