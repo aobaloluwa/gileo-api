@@ -92,7 +92,10 @@ export class BusinessController {
     if (!file) throw new NotFoundException('Upload a PDF file in the file field.');
     return this.business.uploadEbookContent(r.user.userId, id, file);
   }
-  @Post('admin/upload/cloudinary') @UseGuards(JwtAuthGuard) @ApiBearerAuth() @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @Post('admin/upload/cloudinary')
+  @Post('community/upload/cloudinary')
+  @Post('upload/cloudinary')
+  @UseGuards(JwtAuthGuard) @ApiBearerAuth() @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
   uploadCloudinaryImage(@Req() r: AuthRequest, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
     return this.business.uploadToCloudinary(r.user.userId, file);
   }
