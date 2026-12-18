@@ -93,7 +93,11 @@ export class BusinessService {
 
   async myProfile(userId: string) {
     const user = await this.requireUser(userId);
-    return { ...user, phoneNumber: (await this.prisma.user.findUnique({ where: { id: userId }, select: { phoneNumber: true } }))?.phoneNumber };
+    const details = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { phoneNumber: true, isVerifiedProfessional: true, isHealthcareProvider: true },
+    });
+    return { ...user, ...details };
   }
   async updateMyProfile(userId: string, dto: { displayName?: string; phoneNumber?: string }) {
     await this.requireUser(userId);
