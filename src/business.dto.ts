@@ -196,7 +196,10 @@ export class CreateConversationDto {
 }
 
 export class SendMessageDto {
-  @IsString() @MinLength(1) @MaxLength(4000) message!: string;
+  @IsOptional() @IsString() @MaxLength(4000) message?: string;
+  @IsOptional() @IsString() mediaUrl?: string;
+  @IsOptional() @IsString() mediaType?: string;
+  @IsOptional() @IsString() mediaName?: string;
 }
 
 export class CreateReviewDto {

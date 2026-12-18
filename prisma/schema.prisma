@@ -576,7 +576,10 @@ model CommunityMessage {
   id             String                @id @default(uuid()) @db.Uuid
   conversationId String                @db.Uuid
   senderId       String                @db.Uuid
-  message        String                @db.Text
+  message        String?               @db.Text
+  mediaUrl       String?               @db.Text
+  mediaType      String?               @db.VarChar(30)
+  mediaName      String?               @db.VarChar(255)
   createdAt      DateTime              @default(now())
 
   conversation   CommunityConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

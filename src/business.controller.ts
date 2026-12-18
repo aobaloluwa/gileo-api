@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, Req, UseGuards, UseInterceptors, UploadedFile, StreamableFile, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, Req, Sse, UseGuards, UseInterceptors, UploadedFile, StreamableFile, NotFoundException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -146,9 +146,14 @@ export class BusinessController {
     return this.business.getMessages(conversationId, r.user.userId);
   }
 
+  @Sse('community/conversations/:id/stream')
+  streamMessages(@Param('id') conversationId: string) {
+    return this.business.getMessagesStream(conversationId);
+  }
+
   @Post('community/conversations/:id/messages') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   sendMessage(@Req() r: AuthRequest, @Param('id') conversationId: string, @Body() dto: SendMessageDto) {
-    return this.business.sendMessage(r.user.userId, conversationId, dto.message);
+    return this.business.sendMessage(r.user.userId, conversationId, dto);
   }
 
   @Patch('community/messages/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

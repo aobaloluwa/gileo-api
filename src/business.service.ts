@@ -3,6 +3,8 @@ import {
   ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Observable, Subject } from 'rxjs';
+import { filter, map } from 'rxjs/operators';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, writeFile, stat } from 'node:fs/promises';
@@ -26,6 +28,7 @@ const paystackBase = 'https://api.paystack.co';
 @Injectable()
 export class BusinessService {
   private expiryTimer?: ReturnType<typeof setInterval>;
+  private messageEvents$ = new Subject<{ conversationId: string; message: any }>();
   onModuleInit() { this.expiryTimer = setInterval(() => { void this.releaseExpiredOrders().catch(() => undefined); }, 60_000); this.expiryTimer.unref?.(); }
   onModuleDestroy() { if (this.expiryTimer) clearInterval(this.expiryTimer); }
   constructor(
@@ -1041,8 +1044,8 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async uploadToCloudinary(userId: string, file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
-    await this.requireAdmin(userId);
-    if (!file || !file.buffer) throw new BadRequestException('Provide an image file in the file field.');
+    await this.requireUser(userId);
+    if (!file || !file.buffer) throw new BadRequestException('Provide a valid file in the file field.');
 
     const cloudName =
       this.config.get<string>('CLOUDINARY_CLOUD_NAME') ||
@@ -1072,7 +1075,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           const formData = new FormData();
           formData.append('file', dataUri);
           formData.append('upload_preset', uploadPreset);
-          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
             method: 'POST',
             body: formData as any,
           });
@@ -1093,7 +1096,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           formData.append('timestamp', String(timestamp));
           formData.append('signature', signature);
 
-          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+          const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
             method: 'POST',
             body: formData as any,
           });
@@ -1230,6 +1233,13 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     });
   }
 
+  getMessagesStream(conversationId: string): Observable<{ data: any }> {
+    return this.messageEvents$.pipe(
+      filter((event) => event.conversationId === conversationId),
+      map((event) => ({ data: event.message })),
+    );
+  }
+
   async getMessages(conversationId: string, userId: string) {
     await this.requireVerifiedProfessional(userId);
     const member = await this.prisma.communityConversationMember.findUnique({
@@ -1251,13 +1261,20 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       id: msg.id,
       senderId: msg.senderId,
       senderName: msg.sender?.displayName || 'Gileo Member',
-      message: msg.message,
+      message: msg.message || '',
+      mediaUrl: msg.mediaUrl || null,
+      mediaType: msg.mediaType || null,
+      mediaName: msg.mediaName || null,
       createdAt: msg.createdAt.getTime(),
       isMe: msg.senderId === userId,
     }));
   }
 
-  async sendMessage(userId: string, conversationId: string, messageText: string) {
+  async sendMessage(
+    userId: string,
+    conversationId: string,
+    payload: { message?: string; mediaUrl?: string; mediaType?: string; mediaName?: string } | string
+  ) {
     await this.requireVerifiedProfessional(userId);
     await this.prisma.communityConversationMember.upsert({
       where: { conversationId_userId: { conversationId, userId } },
@@ -1265,11 +1282,19 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       update: {},
     }).catch(() => {});
 
+    const text = typeof payload === 'string' ? payload : payload?.message || '';
+    const mediaUrl = typeof payload === 'object' ? payload?.mediaUrl : undefined;
+    const mediaType = typeof payload === 'object' ? payload?.mediaType : undefined;
+    const mediaName = typeof payload === 'object' ? payload?.mediaName : undefined;
+
     const msg = await this.prisma.communityMessage.create({
       data: {
         conversationId,
         senderId: userId,
-        message: messageText,
+        message: text,
+        mediaUrl,
+        mediaType,
+        mediaName,
       },
       include: { sender: { select: { displayName: true } } },
     });
@@ -1279,14 +1304,22 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       data: { updatedAt: new Date() },
     });
 
-    return {
+    const formattedMsg = {
       id: msg.id,
       senderId: msg.senderId,
       senderName: msg.sender?.displayName || 'Gileo Member',
-      message: msg.message,
+      message: msg.message || '',
+      mediaUrl: msg.mediaUrl || null,
+      mediaType: msg.mediaType || null,
+      mediaName: msg.mediaName || null,
       createdAt: msg.createdAt.getTime(),
       isMe: true,
     };
+
+    // Emit real-time event to stream listeners
+    this.messageEvents$.next({ conversationId, message: formattedMsg });
+
+    return formattedMsg;
   }
 
   async editMessage(userId: string, messageId: string, newText: string) {
