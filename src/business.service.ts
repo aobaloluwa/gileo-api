@@ -98,7 +98,17 @@ export class BusinessService {
     const user = await this.requireUser(userId);
     const details = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { phoneNumber: true, isVerifiedProfessional: true, isHealthcareProvider: true },
+      select: {
+        phoneNumber: true,
+        isVerifiedProfessional: true,
+        isHealthcareProvider: true,
+        isStaff: true,
+        isManager: true,
+        isExecutive: true,
+        department: true,
+        jobTitle: true,
+        responsibilities: true,
+      },
     });
     return { ...user, ...details };
   }
