@@ -1191,16 +1191,46 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     await this.requireVerifiedProfessional(userId);
     await this.seedDemoCohortsAndCommunityIfNeeded();
 
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
+    const userDisplayName = user?.displayName || 'A verified professional';
+
     const publicConvs = await this.prisma.communityConversation.findMany({
       where: { isGroup: true },
       select: { id: true },
     });
     for (const c of publicConvs) {
-      await this.prisma.communityConversationMember.upsert({
+      const existing = await this.prisma.communityConversationMember.findUnique({
         where: { conversationId_userId: { conversationId: c.id, userId } },
-        create: { conversationId: c.id, userId },
-        update: {},
-      }).catch(() => {});
+      });
+      if (!existing) {
+        await this.prisma.communityConversationMember.create({
+          data: { conversationId: c.id, userId },
+        }).catch(() => {});
+
+        const systemMsg = await this.prisma.communityMessage.create({
+          data: {
+            conversationId: c.id,
+            senderId: userId,
+            message: `${userDisplayName} joined the chat`,
+            isSystem: true,
+          },
+        }).catch(() => null);
+
+        if (systemMsg) {
+          this.messageEvents$.next({
+            conversationId: c.id,
+            message: {
+              id: systemMsg.id,
+              senderId: userId,
+              senderName: userDisplayName,
+              message: systemMsg.message,
+              isSystem: true,
+              createdAt: systemMsg.createdAt.getTime(),
+              isMe: false,
+            },
+          });
+        }
+      }
     }
 
     const memberships = await this.prisma.communityConversationMember.findMany({
@@ -1265,6 +1295,10 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       mediaUrl: msg.mediaUrl || null,
       mediaType: msg.mediaType || null,
       mediaName: msg.mediaName || null,
+      replyToId: msg.replyToId || null,
+      replyToSenderName: msg.replyToSenderName || null,
+      replyToText: msg.replyToText || null,
+      isSystem: Boolean(msg.isSystem),
       createdAt: msg.createdAt.getTime(),
       isMe: msg.senderId === userId,
     }));
@@ -1273,7 +1307,16 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   async sendMessage(
     userId: string,
     conversationId: string,
-    payload: { message?: string; mediaUrl?: string; mediaType?: string; mediaName?: string } | string
+    payload: {
+      message?: string;
+      mediaUrl?: string;
+      mediaType?: string;
+      mediaName?: string;
+      replyToId?: string;
+      replyToSenderName?: string;
+      replyToText?: string;
+      isSystem?: boolean;
+    } | string
   ) {
     await this.requireVerifiedProfessional(userId);
     await this.prisma.communityConversationMember.upsert({
@@ -1286,6 +1329,10 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const mediaUrl = typeof payload === 'object' ? payload?.mediaUrl : undefined;
     const mediaType = typeof payload === 'object' ? payload?.mediaType : undefined;
     const mediaName = typeof payload === 'object' ? payload?.mediaName : undefined;
+    const replyToId = typeof payload === 'object' ? payload?.replyToId : undefined;
+    const replyToSenderName = typeof payload === 'object' ? payload?.replyToSenderName : undefined;
+    const replyToText = typeof payload === 'object' ? payload?.replyToText : undefined;
+    const isSystem = typeof payload === 'object' ? Boolean(payload?.isSystem) : false;
 
     const msg = await this.prisma.communityMessage.create({
       data: {
@@ -1295,6 +1342,10 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         mediaUrl,
         mediaType,
         mediaName,
+        replyToId,
+        replyToSenderName,
+        replyToText,
+        isSystem,
       },
       include: { sender: { select: { displayName: true } } },
     });
@@ -1312,6 +1363,10 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       mediaUrl: msg.mediaUrl || null,
       mediaType: msg.mediaType || null,
       mediaName: msg.mediaName || null,
+      replyToId: msg.replyToId || null,
+      replyToSenderName: msg.replyToSenderName || null,
+      replyToText: msg.replyToText || null,
+      isSystem: Boolean(msg.isSystem),
       createdAt: msg.createdAt.getTime(),
       isMe: true,
     };

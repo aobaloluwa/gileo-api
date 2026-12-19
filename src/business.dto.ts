@@ -200,6 +200,10 @@ export class SendMessageDto {
   @IsOptional() @IsString() mediaUrl?: string;
   @IsOptional() @IsString() mediaType?: string;
   @IsOptional() @IsString() mediaName?: string;
+  @IsOptional() @IsString() replyToId?: string;
+  @IsOptional() @IsString() replyToSenderName?: string;
+  @IsOptional() @IsString() replyToText?: string;
+  @IsOptional() @IsBoolean() isSystem?: boolean;
 }
 
 export class CreateReviewDto {
