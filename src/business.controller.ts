@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, RespondAssignmentDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, UpdateProviderAvailabilityDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -187,6 +187,31 @@ export class BusinessController {
   @Delete('community/elevate/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   deleteElevateModule(@Req() r: AuthRequest, @Param('id') id: string) {
     return this.business.deleteElevateModule(r.user.userId, id);
+  }
+
+  @Get('provider/dashboard') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getProviderDashboard(@Req() r: AuthRequest) {
+    return this.business.getProviderDashboard(r.user.userId);
+  }
+
+  @Get('provider/assignments/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getProviderAssignmentDetail(@Req() r: AuthRequest, @Param('id') id: string) {
+    return this.business.getProviderAssignmentDetail(r.user.userId, id);
+  }
+
+  @Post('provider/assignments/:id/respond') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  respondToAssignment(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: RespondAssignmentDto) {
+    return this.business.respondToAssignment(r.user.userId, id, dto.action);
+  }
+
+  @Post('provider/assignments/:id/report') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  submitProviderCareReport(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: SubmitCareReportDto) {
+    return this.business.submitProviderCareReport(r.user.userId, id, dto);
+  }
+
+  @Post('provider/availability') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  updateProviderAvailability(@Req() r: AuthRequest, @Body() dto: UpdateProviderAvailabilityDto) {
+    return this.business.updateProviderAvailability(r.user.userId, dto);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

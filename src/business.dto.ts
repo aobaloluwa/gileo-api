@@ -233,6 +233,24 @@ export class CreateReviewDto {
   @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
 
+export class RespondAssignmentDto {
+  @IsIn(['ACCEPT', 'DECLINE']) action!: 'ACCEPT' | 'DECLINE';
+  @IsOptional() @IsString() reason?: string;
+}
+
+export class SubmitCareReportDto {
+  @IsOptional() @IsString() vitalsSummary?: string;
+  @IsString() treatmentGiven!: string;
+  @IsString() clinicalNotes!: string;
+  @IsOptional() @IsString() recommendations?: string;
+}
+
+export class UpdateProviderAvailabilityDto {
+  @IsBoolean() isAvailable!: boolean;
+  @IsOptional() workingDays?: string[];
+  @IsOptional() @IsString() workingHours?: string;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',

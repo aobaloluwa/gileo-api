@@ -15,7 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateSupportMessageDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateSupportMessageDto, SubmitCareReportDto, UpdateProviderAvailabilityDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -1510,6 +1510,205 @@ Step 4: Visa Sponsorship & Interview Preparation`,
 
     await this.prisma.elevateModule.delete({ where: { id: moduleId } });
     return { success: true, message: 'Elevate module deleted successfully.' };
+  }
+
+  private async requireHealthcareProvider(userId: string) {
+    const user = await this.requireUser(userId);
+    const profile = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isHealthcareProvider: true, isVerifiedProfessional: true, role: true },
+    });
+    const hasAccess = Boolean(profile?.isHealthcareProvider || profile?.isVerifiedProfessional || profile?.role === 'ADMIN');
+    if (!hasAccess) {
+      throw new ForbiddenException('Access restricted to approved GILEO Healthcare Providers.');
+    }
+    return user;
+  }
+
+  async getProviderDashboard(userId: string) {
+    await this.requireHealthcareProvider(userId);
+    const [availability, assignments, completed] = await Promise.all([
+      this.prisma.providerAvailability.findUnique({ where: { providerId: userId } }),
+      this.prisma.serviceRequest.findMany({
+        where: { assignedProviderId: userId },
+        include: {
+          service: { select: { title: true, description: true } },
+          user: { select: { displayName: true, phoneNumber: true } },
+          onboarding: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.serviceRequest.findMany({
+        where: { assignedProviderId: userId, status: ServiceRequestStatus.COMPLETED },
+        select: { amountKobo: true },
+      }),
+    ]);
+
+    const pendingCount = assignments.filter((a) => a.providerResponse === 'PENDING').length;
+    const activeCount = assignments.filter((a) => a.status === ServiceRequestStatus.IN_PROGRESS || a.providerResponse === 'ACCEPTED').length;
+    const completedCount = completed.length;
+    const totalEarningsKobo = completed.reduce((sum, a) => sum + (a.amountKobo || 0), 0);
+
+    return {
+      availability: availability || { isAvailable: true, workingHours: '9:00 AM - 5:00 PM WAT' },
+      stats: {
+        pendingAssignmentsCount: pendingCount,
+        activeJobsCount: activeCount,
+        completedAssignmentsCount: completedCount,
+        totalEarningsKobo,
+      },
+      assignments: assignments.map((a) => ({
+        id: a.id,
+        reference: a.reference,
+        serviceTitle: a.service.title,
+        status: a.status,
+        providerResponse: a.providerResponse || 'PENDING',
+        preferredDate: a.preferredDate ? a.preferredDate.toISOString() : null,
+        location: a.location,
+        amountKobo: a.amountKobo,
+        createdAt: a.createdAt.toISOString(),
+        patientName: a.providerResponse === 'ACCEPTED' ? (a.onboarding?.patientName || a.user.displayName || 'Client') : 'Assigned Client',
+      })),
+    };
+  }
+
+  async getProviderAssignmentDetail(userId: string, requestId: string) {
+    await this.requireHealthcareProvider(userId);
+    const req = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        service: true,
+        user: { select: { id: true, displayName: true, email: true, phoneNumber: true } },
+        onboarding: true,
+        careReport: true,
+      },
+    });
+
+    if (!req) throw new NotFoundException('Assignment not found.');
+
+    if (req.assignedProviderId !== userId) {
+      const user = await this.prisma.user.findUnique({ where: { id: userId } });
+      if (user?.role !== 'ADMIN') {
+        throw new ForbiddenException('Access denied. Patient information is restricted to assigned healthcare providers ONLY.');
+      }
+    }
+
+    return {
+      id: req.id,
+      reference: req.reference,
+      status: req.status,
+      providerResponse: req.providerResponse || 'PENDING',
+      service: req.service,
+      preferredDate: req.preferredDate ? req.preferredDate.toISOString() : null,
+      location: req.location,
+      amountKobo: req.amountKobo,
+      customerNote: req.customerNote,
+      adminNote: req.adminNote,
+      client: req.providerResponse === 'ACCEPTED' ? {
+        displayName: req.user.displayName,
+        phoneNumber: req.user.phoneNumber,
+        email: req.user.email,
+        onboarding: req.onboarding,
+      } : {
+        displayName: 'Assigned Client (Accept job to view contact details)',
+        phoneNumber: 'Protected until accepted',
+      },
+      careReport: req.careReport,
+    };
+  }
+
+  async respondToAssignment(userId: string, requestId: string, action: 'ACCEPT' | 'DECLINE') {
+    await this.requireHealthcareProvider(userId);
+    const req = await this.prisma.serviceRequest.findUnique({ where: { id: requestId } });
+    if (!req) throw new NotFoundException('Assignment not found.');
+
+    if (req.assignedProviderId !== userId) {
+      throw new ForbiddenException('You can only respond to assignments assigned to you.');
+    }
+
+    if (action === 'ACCEPT') {
+      const updated = await this.prisma.serviceRequest.update({
+        where: { id: requestId },
+        data: {
+          providerResponse: 'ACCEPTED',
+          providerRespondedAt: new Date(),
+          status: ServiceRequestStatus.IN_PROGRESS,
+        },
+      });
+      return { success: true, status: updated.status, message: 'Assignment accepted successfully. Client details unlocked.' };
+    } else {
+      await this.prisma.serviceRequest.update({
+        where: { id: requestId },
+        data: {
+          providerResponse: 'DECLINED',
+          providerRespondedAt: new Date(),
+          assignedProviderId: null,
+          status: ServiceRequestStatus.UNDER_REVIEW,
+        },
+      });
+
+      await this.createNotification(userId, {
+        title: 'Assignment Declined',
+        body: `Healthcare provider declined booking ${req.reference}. Ready for coordinator reassignment.`,
+        icon: 'warning',
+      }).catch(() => {});
+
+      return { success: true, message: 'Assignment declined. Coordinator notified for reassignment.' };
+    }
+  }
+
+  async submitProviderCareReport(userId: string, requestId: string, dto: SubmitCareReportDto) {
+    await this.requireHealthcareProvider(userId);
+    const req = await this.prisma.serviceRequest.findUnique({ where: { id: requestId } });
+    if (!req) throw new NotFoundException('Assignment not found.');
+
+    if (req.assignedProviderId !== userId) {
+      throw new ForbiddenException('You can only submit care reports for your assigned jobs.');
+    }
+
+    const report = await this.prisma.providerCareReport.upsert({
+      where: { serviceRequestId: requestId },
+      create: {
+        serviceRequestId: requestId,
+        providerId: userId,
+        vitalsSummary: dto.vitalsSummary || null,
+        treatmentGiven: dto.treatmentGiven.trim(),
+        clinicalNotes: dto.clinicalNotes.trim(),
+        recommendations: dto.recommendations ? dto.recommendations.trim() : null,
+        status: 'SUBMITTED',
+      },
+      update: {
+        vitalsSummary: dto.vitalsSummary || null,
+        treatmentGiven: dto.treatmentGiven.trim(),
+        clinicalNotes: dto.clinicalNotes.trim(),
+        recommendations: dto.recommendations ? dto.recommendations.trim() : null,
+      },
+    });
+
+    await this.prisma.serviceRequest.update({
+      where: { id: requestId },
+      data: { status: ServiceRequestStatus.UNDER_REVIEW },
+    });
+
+    return { success: true, report, message: 'Care report submitted to coordinator for review and job closure.' };
+  }
+
+  async updateProviderAvailability(userId: string, dto: UpdateProviderAvailabilityDto) {
+    await this.requireHealthcareProvider(userId);
+    return this.prisma.providerAvailability.upsert({
+      where: { providerId: userId },
+      create: {
+        providerId: userId,
+        isAvailable: dto.isAvailable,
+        workingDays: dto.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        workingHours: dto.workingHours || '9:00 AM - 5:00 PM WAT',
+      },
+      update: {
+        isAvailable: dto.isAvailable,
+        ...(dto.workingDays && { workingDays: dto.workingDays }),
+        ...(dto.workingHours && { workingHours: dto.workingHours }),
+      },
+    });
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {

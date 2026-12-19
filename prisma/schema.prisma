@@ -131,6 +131,8 @@ model User {
   sentMessages         CommunityMessage[]
   notifications        Notification[] @relation("UserNotifications")
   reviews              Review[]
+  providerCareReports  ProviderCareReport[]
+  providerAvailability ProviderAvailability?
 
   @@map("users")
 }
@@ -222,29 +224,66 @@ model Service {
 }
 
 model ServiceRequest {
-  id                String               @id @default(uuid()) @db.Uuid
-  reference         String               @unique @db.VarChar(32)
-  userId            String               @db.Uuid
-  serviceId         String               @db.Uuid
-  assignedProviderId String?              @db.Uuid
-  status            ServiceRequestStatus @default(SUBMITTED)
-  preferredDate     DateTime?
-  location          String?              @db.VarChar(255)
-  customerNote      String?              @db.VarChar(2000)
-  adminNote         String?              @db.VarChar(2000)
-  amountKobo        Int?
-  currency          String               @default("NGN") @db.VarChar(3)
-  availabilityConfirmed Boolean          @default(false)
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
-  user              User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  service           Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  payments          Payment[]
-  assignedProvider  User?                @relation("AssignedProvider", fields: [assignedProviderId], references: [id], onDelete: SetNull)
-  onboarding        CareOnboarding?
+  id                    String               @id @default(uuid()) @db.Uuid
+  reference             String               @unique @db.VarChar(32)
+  userId                String               @db.Uuid
+  serviceId             String               @db.Uuid
+  assignedProviderId    String?              @db.Uuid
+  status                ServiceRequestStatus @default(SUBMITTED)
+  preferredDate         DateTime?
+  location              String?              @db.VarChar(255)
+  customerNote          String?              @db.VarChar(2000)
+  adminNote             String?              @db.VarChar(2000)
+  amountKobo            Int?
+  currency              String               @default("NGN") @db.VarChar(3)
+  availabilityConfirmed Boolean              @default(false)
+  providerResponse      String?              @default("PENDING") @db.VarChar(30)
+  providerRespondedAt   DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  service               Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  payments              Payment[]
+  assignedProvider      User?                @relation("AssignedProvider", fields: [assignedProviderId], references: [id], onDelete: SetNull)
+  onboarding            CareOnboarding?
+  careReport            ProviderCareReport?
+
   @@index([userId, createdAt])
+  @@index([assignedProviderId])
   @@index([status])
   @@map("service_requests")
+}
+
+model ProviderCareReport {
+  id               String         @id @default(uuid()) @db.Uuid
+  serviceRequestId String         @unique @db.Uuid
+  providerId       String         @db.Uuid
+  vitalsSummary    String?        @db.Text
+  treatmentGiven   String         @db.Text
+  clinicalNotes    String         @db.Text
+  recommendations  String?        @db.Text
+  status           String         @default("SUBMITTED") @db.VarChar(30)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  serviceRequest   ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  provider         User           @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@index([providerId])
+  @@map("provider_care_reports")
+}
+
+model ProviderAvailability {
+  id             String   @id @default(uuid()) @db.Uuid
+  providerId     String   @unique @db.Uuid
+  isAvailable    Boolean  @default(true)
+  workingDays    Json?
+  workingHours   String?  @db.VarChar(100)
+  updatedAt      DateTime @updatedAt
+
+  provider       User     @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  @@map("provider_availability")
 }
 
 model ProductCategory {
