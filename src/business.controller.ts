@@ -5,9 +5,9 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, SendMessageDto, SetUserPermissionsDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
-  CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
+  CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
 
 interface AuthRequest extends Request { user: { userId: string } }
@@ -172,6 +172,21 @@ export class BusinessController {
   @Get('community/elevate') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   listCommunityElevate(@Req() r: AuthRequest) {
     return this.business.listElevateCourses(r.user.userId);
+  }
+
+  @Post('community/elevate') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createElevateModule(@Req() r: AuthRequest, @Body() dto: CreateElevateModuleDto) {
+    return this.business.createElevateModule(r.user.userId, dto);
+  }
+
+  @Patch('community/elevate/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  updateElevateModule(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: UpdateElevateModuleDto) {
+    return this.business.updateElevateModule(r.user.userId, id, dto);
+  }
+
+  @Delete('community/elevate/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  deleteElevateModule(@Req() r: AuthRequest, @Param('id') id: string) {
+    return this.business.deleteElevateModule(r.user.userId, id);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

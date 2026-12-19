@@ -206,6 +206,26 @@ export class SendMessageDto {
   @IsOptional() @IsBoolean() isSystem?: boolean;
 }
 
+export class CreateElevateModuleDto {
+  @IsString() @MinLength(2) @MaxLength(200) title!: string;
+  @IsString() category!: string;
+  @IsString() duration!: string;
+  @IsString() instructor!: string;
+  @IsString() description!: string;
+  @IsOptional() @IsString() iconName?: string;
+  @IsOptional() @IsIn(['DRAFT','PUBLISHED','ARCHIVED']) status?: 'DRAFT'|'PUBLISHED'|'ARCHIVED';
+}
+
+export class UpdateElevateModuleDto {
+  @IsOptional() @IsString() title?: string;
+  @IsOptional() @IsString() category?: string;
+  @IsOptional() @IsString() duration?: string;
+  @IsOptional() @IsString() instructor?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() iconName?: string;
+  @IsOptional() @IsIn(['DRAFT','PUBLISHED','ARCHIVED']) status?: 'DRAFT'|'PUBLISHED'|'ARCHIVED';
+}
+
 export class CreateReviewDto {
   @IsOptional() @IsUUID() serviceId?: string;
   @IsOptional() @IsUUID() productId?: string;

@@ -15,9 +15,9 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateOrderDto, CreateSupportMessageDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateSupportMessageDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
-  CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
+  CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
 
 import { NotificationsService } from './notifications/notifications.service';
@@ -1404,32 +1404,112 @@ Step 4: Visa Sponsorship & Interview Preparation`,
 
   async listElevateCourses(userId: string) {
     await this.requireVerifiedProfessional(userId);
-    return [
-      {
-        id: 'el-1',
-        title: 'Advanced Nursing Clinical Masterclass',
-        category: 'Masterclass',
-        duration: '4 Hours • CPD Certified',
-        instructor: 'Dr. Elizabeth Vance, RN, PhD',
-        description: 'Comprehensive advanced clinical care masterclass for professional nurses and practitioners.',
+    const count = await this.prisma.elevateModule.count();
+    if (count === 0) {
+      await this.prisma.elevateModule.createMany({
+        data: [
+          {
+            title: 'Advanced Nursing Clinical Masterclass',
+            category: 'Masterclass',
+            duration: '4 Hours • CPD Certified',
+            instructor: 'Dr. Elizabeth Vance, RN, PhD',
+            description: 'Comprehensive advanced clinical care masterclass for professional nurses and practitioners.',
+            iconName: 'ribbon-outline',
+            status: ContentStatus.PUBLISHED,
+          },
+          {
+            title: 'Emergency Triage & Patient Safety Workshop',
+            category: 'Workshop',
+            duration: '2 Days • Hands-on Lab',
+            instructor: 'Chief Nurse Marcus Brody',
+            description: 'Intensive emergency response triage protocol training and hospital-grade safety standards.',
+            iconName: 'medkit-outline',
+          },
+          {
+            title: 'Pediatric Intensive Care Specialization',
+            category: 'Training',
+            duration: '6 Weeks • Self-Paced',
+            instructor: 'Prof. Sarah Jenkins',
+            description: 'Specialized neonatal and pediatric clinical care modules with verified professional certification.',
+            iconName: 'school-outline',
+          },
+          {
+            title: 'Clinical Leadership & Career Mentorship Program',
+            category: 'Mentorship',
+            duration: '1-on-1 Sessions • Ongoing',
+            instructor: 'Senior Clinical Directorate',
+            description: 'Personalized career growth guidance, executive nursing mentorship, and international career resources.',
+            iconName: 'people-outline',
+          },
+          {
+            title: 'International Nursing Licensing & Migration Guide',
+            category: 'Career Resource',
+            duration: 'Downloadable PDF & Video Guide',
+            instructor: 'GILEO Career Desk',
+            description: 'Complete step-by-step documentation, verification, and accreditation guide for international clinical roles.',
+            iconName: 'document-text-outline',
+          },
+        ],
+      }).catch(() => {});
+    }
+
+    const modules = await this.prisma.elevateModule.findMany({
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return modules.map((m) => ({
+      id: m.id,
+      title: m.title,
+      category: m.category,
+      duration: m.duration,
+      instructor: m.instructor,
+      description: m.description,
+      iconName: m.iconName || 'school-outline',
+      status: m.status,
+    }));
+  }
+
+  async createElevateModule(userId: string, dto: CreateElevateModuleDto) {
+    await this.requireAdmin(userId);
+    return this.prisma.elevateModule.create({
+      data: {
+        title: dto.title.trim(),
+        category: dto.category.trim(),
+        duration: dto.duration.trim(),
+        instructor: dto.instructor.trim(),
+        description: dto.description.trim(),
+        iconName: dto.iconName || 'school-outline',
+        status: dto.status ?? ContentStatus.PUBLISHED,
       },
-      {
-        id: 'el-2',
-        title: 'Emergency Triage & Patient Safety Workshop',
-        category: 'Workshop',
-        duration: '2 Days • Hands-on Lab',
-        instructor: 'Chief Nurse Marcus Brody',
-        description: 'Intensive emergency response triage protocol training and hospital-grade safety standards.',
+    });
+  }
+
+  async updateElevateModule(userId: string, moduleId: string, dto: UpdateElevateModuleDto) {
+    await this.requireAdmin(userId);
+    const existing = await this.prisma.elevateModule.findUnique({ where: { id: moduleId } });
+    if (!existing) throw new NotFoundException('Elevate module not found.');
+
+    return this.prisma.elevateModule.update({
+      where: { id: moduleId },
+      data: {
+        ...(dto.title && { title: dto.title.trim() }),
+        ...(dto.category && { category: dto.category.trim() }),
+        ...(dto.duration && { duration: dto.duration.trim() }),
+        ...(dto.instructor && { instructor: dto.instructor.trim() }),
+        ...(dto.description && { description: dto.description.trim() }),
+        ...(dto.iconName && { iconName: dto.iconName }),
+        ...(dto.status && { status: dto.status }),
       },
-      {
-        id: 'el-3',
-        title: 'Pediatric Intensive Care Nursing Specialization',
-        category: 'Certification Course',
-        duration: '6 Weeks • Self-Paced',
-        instructor: 'Prof. Sarah Jenkins',
-        description: 'Specialized neonatal and pediatric clinical care modules with verified professional certification.',
-      },
-    ];
+    });
+  }
+
+  async deleteElevateModule(userId: string, moduleId: string) {
+    await this.requireAdmin(userId);
+    const existing = await this.prisma.elevateModule.findUnique({ where: { id: moduleId } });
+    if (!existing) throw new NotFoundException('Elevate module not found.');
+
+    await this.prisma.elevateModule.delete({ where: { id: moduleId } });
+    return { success: true, message: 'Elevate module deleted successfully.' };
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {
