@@ -136,6 +136,7 @@ model User {
   staffTasks           StaffTask[]
   staffTaskUpdates     StaffTaskUpdate[]
   staffApprovalRequests StaffApprovalRequest[]
+  managerEscalations   ManagerEscalation[]
 
   @@map("users")
 }
@@ -652,6 +653,23 @@ model StaffApprovalRequest {
 
   @@index([staffId])
   @@map("staff_approval_requests")
+}
+
+model ManagerEscalation {
+  id          String   @id @default(uuid()) @db.Uuid
+  managerId   String   @db.Uuid
+  department  String   @db.VarChar(100)
+  title       String   @db.VarChar(200)
+  details     String   @db.Text
+  priority    String   @default("HIGH") @db.VarChar(20)
+  status      String   @default("ESCALATED") @db.VarChar(30)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  manager     User     @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@index([managerId])
+  @@map("manager_escalations")
 }
 
 model CommunityConversation {

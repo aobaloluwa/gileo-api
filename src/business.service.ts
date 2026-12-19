@@ -15,7 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondStaffApprovalDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -1922,6 +1922,192 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         details: dto.details.trim(),
         amountKobo: dto.amountKobo || null,
         status: 'PENDING',
+      },
+    });
+  }
+
+  private async requireManagerUser(userId: string) {
+    const user = await this.requireUser(userId);
+    const profile = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isManager: true, isExecutive: true, role: true },
+    });
+    const hasAccess = Boolean(profile?.isManager || profile?.isExecutive || profile?.role === 'ADMIN');
+    if (!hasAccess) {
+      throw new ForbiddenException('Access restricted to GILEO Department Managers and Executive Leadership.');
+    }
+    return user;
+  }
+
+  async getManagerDashboard(userId: string) {
+    await this.requireManagerUser(userId);
+
+    const managerProfile = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        displayName: true,
+        email: true,
+        department: true,
+        jobTitle: true,
+        responsibilities: true,
+      },
+    });
+
+    const targetDept = managerProfile?.department || 'Operations';
+
+    const [staffList, teamTasks, approvalRequests, escalations] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { OR: [{ department: targetDept }, { isStaff: true }] },
+        select: { id: true, displayName: true, email: true, department: true, jobTitle: true },
+      }),
+      this.prisma.staffTask.findMany({
+        where: { department: targetDept },
+        include: {
+          assignedTo: { select: { displayName: true, email: true } },
+          updates: {
+            include: { author: { select: { displayName: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.staffApprovalRequest.findMany({
+        where: { staff: { department: targetDept } },
+        include: { staff: { select: { displayName: true, email: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.managerEscalation.findMany({
+        where: { managerId: userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totalTasks = teamTasks.length;
+    const completedTasks = teamTasks.filter((t) => t.status === 'COMPLETED').length;
+    const completionRatePct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 100;
+    const pendingApprovalsCount = approvalRequests.filter((r) => r.status === 'PENDING').length;
+
+    return {
+      profile: {
+        department: targetDept,
+        jobTitle: managerProfile?.jobTitle || `${targetDept} Manager`,
+        responsibilities: managerProfile?.responsibilities || `Supervision of ${targetDept} department, staff task assignment, approval oversight & executive reporting.`,
+      },
+      stats: {
+        completionRatePct,
+        teamTasksCount: totalTasks,
+        pendingApprovalsCount,
+        escalationsCount: escalations.length,
+        teamMembersCount: staffList.length,
+      },
+      departmentStaff: staffList.map((s) => ({
+        id: s.id,
+        displayName: s.displayName || s.email?.split('@')[0] || 'Staff Member',
+        email: s.email,
+        department: s.department || targetDept,
+        jobTitle: s.jobTitle || 'Staff Officer',
+      })),
+      teamTasks: teamTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        department: t.department,
+        assignedToName: t.assignedTo?.displayName || 'Staff Member',
+        priority: t.priority,
+        status: t.status,
+        dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        progressPct: t.progressPct,
+        createdAt: t.createdAt.toISOString(),
+        updates: t.updates.map((u) => ({
+          id: u.id,
+          authorName: u.author.displayName || 'Staff Member',
+          content: u.content,
+          createdAt: u.createdAt.toISOString(),
+        })),
+      })),
+      pendingApprovalRequests: approvalRequests.map((r) => ({
+        id: r.id,
+        staffName: r.staff.displayName || 'Staff Member',
+        requestType: r.requestType,
+        title: r.title,
+        details: r.details,
+        amountKobo: r.amountKobo,
+        status: r.status,
+        adminNote: r.adminNote,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      escalations: escalations.map((e) => ({
+        id: e.id,
+        title: e.title,
+        details: e.details,
+        priority: e.priority,
+        status: e.status,
+        createdAt: e.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async createManagerTask(userId: string, dto: CreateManagerTaskDto) {
+    await this.requireManagerUser(userId);
+    const assignedUser = await this.prisma.user.findUnique({ where: { id: dto.assignedToId } });
+    if (!assignedUser) throw new NotFoundException('Assigned staff member not found.');
+
+    const task = await this.prisma.staffTask.create({
+      data: {
+        title: dto.title.trim(),
+        description: dto.description ? dto.description.trim() : null,
+        department: dto.department.trim(),
+        assignedToId: dto.assignedToId,
+        priority: dto.priority || 'MEDIUM',
+        dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+        status: 'PENDING',
+        progressPct: 0,
+      },
+    });
+
+    await this.createNotification(dto.assignedToId, {
+      title: 'New Operational Task Assigned',
+      body: `Manager assigned you a new task: ${task.title}. Check your staff dashboard for details.`,
+      icon: 'clipboard',
+    }).catch(() => {});
+
+    return task;
+  }
+
+  async respondStaffApprovalRequest(userId: string, requestId: string, dto: RespondStaffApprovalDto) {
+    await this.requireManagerUser(userId);
+    const req = await this.prisma.staffApprovalRequest.findUnique({ where: { id: requestId } });
+    if (!req) throw new NotFoundException('Approval request not found.');
+
+    const updated = await this.prisma.staffApprovalRequest.update({
+      where: { id: requestId },
+      data: {
+        status: dto.status,
+        ...(dto.adminNote !== undefined && { adminNote: dto.adminNote.trim() }),
+      },
+    });
+
+    await this.createNotification(req.staffId, {
+      title: `Operational Request ${dto.status}`,
+      body: `Your approval request "${req.title}" has been ${dto.status.toLowerCase()} by department manager.`,
+      icon: dto.status === 'APPROVED' ? 'checkmark-circle' : 'close-circle',
+    }).catch(() => {});
+
+    return updated;
+  }
+
+  async createManagerEscalation(userId: string, dto: CreateManagerEscalationDto) {
+    await this.requireManagerUser(userId);
+    const details = await this.prisma.user.findUnique({ where: { id: userId }, select: { department: true } });
+    return this.prisma.managerEscalation.create({
+      data: {
+        managerId: userId,
+        department: details?.department || 'Management',
+        title: dto.title.trim(),
+        details: dto.details.trim(),
+        priority: dto.priority || 'HIGH',
+        status: 'ESCALATED',
       },
     });
   }

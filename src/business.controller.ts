@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateReviewDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, RespondStaffApprovalDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -232,6 +232,26 @@ export class BusinessController {
   @Post('staff/approval-requests') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createStaffApprovalRequest(@Req() r: AuthRequest, @Body() dto: CreateStaffApprovalRequestDto) {
     return this.business.createStaffApprovalRequest(r.user.userId, dto);
+  }
+
+  @Get('manager/dashboard') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getManagerDashboard(@Req() r: AuthRequest) {
+    return this.business.getManagerDashboard(r.user.userId);
+  }
+
+  @Post('manager/tasks') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createManagerTask(@Req() r: AuthRequest, @Body() dto: CreateManagerTaskDto) {
+    return this.business.createManagerTask(r.user.userId, dto);
+  }
+
+  @Post('manager/approval-requests/:id/respond') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  respondStaffApprovalRequest(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: RespondStaffApprovalDto) {
+    return this.business.respondStaffApprovalRequest(r.user.userId, id, dto);
+  }
+
+  @Post('manager/escalations') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createManagerEscalation(@Req() r: AuthRequest, @Body() dto: CreateManagerEscalationDto) {
+    return this.business.createManagerEscalation(r.user.userId, dto);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

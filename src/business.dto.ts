@@ -267,6 +267,26 @@ export class CreateStaffApprovalRequestDto {
   @IsOptional() @IsInt() @Min(0) amountKobo?: number;
 }
 
+export class CreateManagerTaskDto {
+  @IsString() @MinLength(2) @MaxLength(200) title!: string;
+  @IsOptional() @IsString() description?: string;
+  @IsString() department!: string;
+  @IsUUID() assignedToId!: string;
+  @IsOptional() @IsString() priority?: string;
+  @IsOptional() @IsString() dueDate?: string;
+}
+
+export class RespondStaffApprovalDto {
+  @IsIn(['APPROVED', 'REJECTED']) status!: 'APPROVED' | 'REJECTED';
+  @IsOptional() @IsString() adminNote?: string;
+}
+
+export class CreateManagerEscalationDto {
+  @IsString() @MinLength(2) @MaxLength(200) title!: string;
+  @IsString() @MinLength(2) details!: string;
+  @IsOptional() @IsString() priority?: string;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',
