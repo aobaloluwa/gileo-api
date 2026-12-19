@@ -133,6 +133,9 @@ model User {
   reviews              Review[]
   providerCareReports  ProviderCareReport[]
   providerAvailability ProviderAvailability?
+  staffTasks           StaffTask[]
+  staffTaskUpdates     StaffTaskUpdate[]
+  staffApprovalRequests StaffApprovalRequest[]
 
   @@map("users")
 }
@@ -598,6 +601,57 @@ model CareOnboarding {
   user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([userId])
   @@map("care_onboarding")
+}
+
+model StaffTask {
+  id           String            @id @default(uuid()) @db.Uuid
+  title        String            @db.VarChar(200)
+  description  String?           @db.Text
+  department   String            @db.VarChar(100)
+  assignedToId String            @db.Uuid
+  priority     String            @default("MEDIUM") @db.VarChar(20)
+  status       String            @default("PENDING") @db.VarChar(30)
+  dueDate      DateTime?
+  progressPct  Int               @default(0)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  assignedTo   User              @relation(fields: [assignedToId], references: [id], onDelete: Cascade)
+  updates      StaffTaskUpdate[]
+
+  @@index([assignedToId])
+  @@map("staff_tasks")
+}
+
+model StaffTaskUpdate {
+  id        String    @id @default(uuid()) @db.Uuid
+  taskId    String    @db.Uuid
+  authorId  String    @db.Uuid
+  content   String    @db.Text
+  createdAt DateTime  @default(now())
+
+  task      StaffTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@map("staff_task_updates")
+}
+
+model StaffApprovalRequest {
+  id          String   @id @default(uuid()) @db.Uuid
+  staffId     String   @db.Uuid
+  requestType String   @db.VarChar(100)
+  title       String   @db.VarChar(200)
+  details     String   @db.Text
+  amountKobo  Int?
+  status      String   @default("PENDING") @db.VarChar(30)
+  adminNote   String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  staff       User     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@map("staff_approval_requests")
 }
 
 model CommunityConversation {

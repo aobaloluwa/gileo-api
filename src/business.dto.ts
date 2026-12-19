@@ -251,6 +251,22 @@ export class UpdateProviderAvailabilityDto {
   @IsOptional() @IsString() workingHours?: string;
 }
 
+export class UpdateTaskStatusDto {
+  @IsString() status!: string;
+  @IsOptional() @IsInt() @Min(0) @Max(100) progressPct?: number;
+}
+
+export class SubmitTaskUpdateDto {
+  @IsString() @MinLength(2) content!: string;
+}
+
+export class CreateStaffApprovalRequestDto {
+  @IsString() requestType!: string;
+  @IsString() @MinLength(2) @MaxLength(200) title!: string;
+  @IsString() @MinLength(2) details!: string;
+  @IsOptional() @IsInt() @Min(0) amountKobo?: number;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',

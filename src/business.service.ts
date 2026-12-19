@@ -15,7 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateSupportMessageDto, SubmitCareReportDto, UpdateProviderAvailabilityDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -1730,6 +1730,188 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         isAvailable: dto.isAvailable,
         ...(dto.workingDays && { workingDays: dto.workingDays }),
         ...(dto.workingHours && { workingHours: dto.workingHours }),
+      },
+    });
+  }
+
+  private async requireStaffUser(userId: string) {
+    const user = await this.requireUser(userId);
+    const profile = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isStaff: true, isManager: true, isExecutive: true, role: true },
+    });
+    const hasAccess = Boolean(profile?.isStaff || profile?.isManager || profile?.isExecutive || profile?.role === 'ADMIN');
+    if (!hasAccess) {
+      throw new ForbiddenException('Access restricted to GILEO Internal Staff members.');
+    }
+    return user;
+  }
+
+  async getStaffDashboard(userId: string) {
+    await this.requireStaffUser(userId);
+
+    const [userProfile, tasks, approvalRequests] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+          department: true,
+          jobTitle: true,
+          responsibilities: true,
+          supervisor: { select: { displayName: true, email: true } },
+        },
+      }),
+      this.prisma.staffTask.findMany({
+        where: { assignedToId: userId },
+        include: {
+          updates: {
+            include: { author: { select: { displayName: true } } },
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.staffApprovalRequest.findMany({
+        where: { staffId: userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    if (tasks.length === 0) {
+      const dept = userProfile?.department || 'Operations';
+      await this.prisma.staffTask.createMany({
+        data: [
+          {
+            title: 'Weekly Departmental Compliance Review',
+            description: 'Audit patient logs, operational documentation & protocol compliance.',
+            department: dept,
+            assignedToId: userId,
+            priority: 'HIGH',
+            status: 'IN_PROGRESS',
+            progressPct: 40,
+            dueDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 3),
+          },
+          {
+            title: 'Monthly Internal Service Report Compilation',
+            description: 'Compile monthly performance metrics and submit to department supervisor.',
+            department: dept,
+            assignedToId: userId,
+            priority: 'MEDIUM',
+            status: 'PENDING',
+            progressPct: 0,
+            dueDate: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7),
+          },
+        ],
+      }).catch(() => {});
+    }
+
+    const currentTasks = await this.prisma.staffTask.findMany({
+      where: { assignedToId: userId },
+      include: {
+        updates: {
+          include: { author: { select: { displayName: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const pendingCount = currentTasks.filter((t) => t.status === 'PENDING').length;
+    const inProgressCount = currentTasks.filter((t) => t.status === 'IN_PROGRESS').length;
+    const completedCount = currentTasks.filter((t) => t.status === 'COMPLETED').length;
+    const pendingApprovalsCount = approvalRequests.filter((r) => r.status === 'PENDING').length;
+
+    return {
+      profile: {
+        department: userProfile?.department || 'Operations',
+        jobTitle: userProfile?.jobTitle || 'Internal Staff Officer',
+        supervisorName: userProfile?.supervisor?.displayName || 'GILEO Operations Directorate',
+        responsibilities: userProfile?.responsibilities || 'Internal operations, departmental reporting & customer service coordination.',
+      },
+      stats: {
+        totalTasksCount: currentTasks.length,
+        pendingTasksCount: pendingCount,
+        inProgressTasksCount: inProgressCount,
+        completedTasksCount: completedCount,
+        pendingApprovalsCount,
+      },
+      tasks: currentTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        description: t.description,
+        department: t.department,
+        priority: t.priority,
+        status: t.status,
+        dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        progressPct: t.progressPct,
+        createdAt: t.createdAt.toISOString(),
+        updates: t.updates.map((u) => ({
+          id: u.id,
+          authorName: u.author.displayName || 'Staff Member',
+          content: u.content,
+          createdAt: u.createdAt.toISOString(),
+        })),
+      })),
+      approvalRequests: approvalRequests.map((r) => ({
+        id: r.id,
+        requestType: r.requestType,
+        title: r.title,
+        details: r.details,
+        amountKobo: r.amountKobo,
+        status: r.status,
+        adminNote: r.adminNote,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async updateStaffTaskStatus(userId: string, taskId: string, dto: UpdateTaskStatusDto) {
+    await this.requireStaffUser(userId);
+    const task = await this.prisma.staffTask.findUnique({ where: { id: taskId } });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    if (task.assignedToId !== userId) {
+      const user = await this.prisma.user.findUnique({ where: { id: userId } });
+      if (user?.role !== 'ADMIN') {
+        throw new ForbiddenException('You can only update your own assigned tasks.');
+      }
+    }
+
+    return this.prisma.staffTask.update({
+      where: { id: taskId },
+      data: {
+        status: dto.status,
+        ...(dto.progressPct !== undefined && { progressPct: dto.progressPct }),
+      },
+    });
+  }
+
+  async submitStaffTaskUpdate(userId: string, taskId: string, dto: SubmitTaskUpdateDto) {
+    await this.requireStaffUser(userId);
+    const task = await this.prisma.staffTask.findUnique({ where: { id: taskId } });
+    if (!task) throw new NotFoundException('Task not found.');
+
+    return this.prisma.staffTaskUpdate.create({
+      data: {
+        taskId,
+        authorId: userId,
+        content: dto.content.trim(),
+      },
+    });
+  }
+
+  async createStaffApprovalRequest(userId: string, dto: CreateStaffApprovalRequestDto) {
+    await this.requireStaffUser(userId);
+    return this.prisma.staffApprovalRequest.create({
+      data: {
+        staffId: userId,
+        requestType: dto.requestType.trim(),
+        title: dto.title.trim(),
+        details: dto.details.trim(),
+        amountKobo: dto.amountKobo || null,
+        status: 'PENDING',
       },
     });
   }

@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateSupportMessageDto, RespondAssignmentDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, UpdateProviderAvailabilityDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateOrderDto, CreateReviewDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -212,6 +212,26 @@ export class BusinessController {
   @Post('provider/availability') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   updateProviderAvailability(@Req() r: AuthRequest, @Body() dto: UpdateProviderAvailabilityDto) {
     return this.business.updateProviderAvailability(r.user.userId, dto);
+  }
+
+  @Get('staff/dashboard') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getStaffDashboard(@Req() r: AuthRequest) {
+    return this.business.getStaffDashboard(r.user.userId);
+  }
+
+  @Patch('staff/tasks/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  updateStaffTaskStatus(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: UpdateTaskStatusDto) {
+    return this.business.updateStaffTaskStatus(r.user.userId, id, dto);
+  }
+
+  @Post('staff/tasks/:id/updates') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  submitStaffTaskUpdate(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: SubmitTaskUpdateDto) {
+    return this.business.submitStaffTaskUpdate(r.user.userId, id, dto);
+  }
+
+  @Post('staff/approval-requests') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createStaffApprovalRequest(@Req() r: AuthRequest, @Body() dto: CreateStaffApprovalRequestDto) {
+    return this.business.createStaffApprovalRequest(r.user.userId, dto);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
