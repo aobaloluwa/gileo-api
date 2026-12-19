@@ -296,7 +296,7 @@ export class BusinessService {
 
     const availabilityConfirmed = (status === ServiceRequestStatus.ACCEPTED || status === ServiceRequestStatus.ASSIGNED || status === ServiceRequestStatus.IN_PROGRESS || status === ServiceRequestStatus.COMPLETED) ? true : request.availabilityConfirmed;
 
-    return this.prisma.serviceRequest.update({
+    const updated = await this.prisma.serviceRequest.update({
       where: { id },
       data: {
         status,
@@ -309,6 +309,18 @@ export class BusinessService {
         assignedProvider: { select: { id: true, email: true, displayName: true, phoneNumber: true } },
       },
     });
+
+    if (status === ServiceRequestStatus.COMPLETED) {
+      void this.notificationsService.create(updated.userId, {
+        title: `Healthcare Service Completed (#${updated.reference})`,
+        body: `Your healthcare service delivery for ${updated.service.title} has been completed and closed by GILEO clinical directorate.`,
+        icon: 'checkmark-circle',
+        iconBg: '#DCFCE7',
+        iconColor: '#16A34A',
+      }).catch(() => {});
+    }
+
+    return updated;
   }
   async createServiceRequest(userId: string, dto: CreateServiceRequestDto) {
     const user = await this.requireUser(userId);
@@ -417,6 +429,7 @@ export class BusinessService {
       where: { id: requestId },
       data: {
         assignedProviderId: provider.id,
+        providerResponse: 'PENDING',
         status: nextStatus,
       },
       include: {
@@ -426,13 +439,23 @@ export class BusinessService {
       },
     });
 
+    // Notify Customer
     void this.notificationsService.create(updatedReq.userId, {
       title: `Nurse Assigned to Care Request (#${updatedReq.reference})`,
       body: `A professional care provider (${provider.displayName || 'Assigned Nurse'}) has been assigned to your care request.`,
       icon: 'heart',
       iconBg: '#FEF2F2',
       iconColor: '#F10505',
-    });
+    }).catch(() => {});
+
+    // Notify Healthcare Provider
+    void this.notificationsService.create(provider.id, {
+      title: `New Healthcare Assignment Request (#${updatedReq.reference})`,
+      body: `You have been assigned to healthcare booking for ${updatedReq.service.title}. Please accept or decline in your portal.`,
+      icon: 'medical',
+      iconBg: '#EFF6FF',
+      iconColor: '#2563EB',
+    }).catch(() => {});
 
     return updatedReq;
   }
