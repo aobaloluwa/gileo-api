@@ -2198,8 +2198,6 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const managersCount = allUsers.filter((u) => u.isManager).length;
 
     const totalRevenueKobo = verifiedPayments.reduce((sum, p) => sum + (p.amountKobo || 0), 0);
-    const estimatedExpensesKobo = Math.round(totalRevenueKobo * 0.25);
-    const estimatedProfitKobo = totalRevenueKobo - estimatedExpensesKobo;
 
     return {
       overview: {
@@ -2209,8 +2207,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         staffCount,
         managersCount,
         totalRevenueKobo,
-        estimatedExpensesKobo,
-        estimatedProfitKobo,
+        verifiedPaymentsCount: verifiedPayments.length,
         totalOrdersCount: allOrders.length,
         totalServiceRequestsCount: allServiceRequests.length,
       },
