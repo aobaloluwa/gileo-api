@@ -433,6 +433,10 @@ export class BusinessService {
     const request = await this.prisma.serviceRequest.findUnique({ where: { id: requestId } });
     if (!request) throw new NotFoundException('Service request not found.');
 
+    if (request.providerResponse === 'ACCEPTED' && request.assignedProviderId && request.assignedProviderId !== provider.id) {
+      throw new BadRequestException('Cannot reassign provider after the assignment has been accepted by the healthcare nurse.');
+    }
+
     const nextStatus = (request.status === ServiceRequestStatus.SUBMITTED || request.status === ServiceRequestStatus.UNDER_REVIEW || request.status === ServiceRequestStatus.ACCEPTED) ? ServiceRequestStatus.ASSIGNED : request.status;
 
     const updatedReq = await this.prisma.serviceRequest.update({
@@ -468,6 +472,29 @@ export class BusinessService {
     }).catch(() => {});
 
     return updatedReq;
+  }
+
+  async sendProviderAssignmentReminder(adminId: string, requestId: string) {
+    await this.requireAdmin(adminId);
+    const req = await this.prisma.serviceRequest.findUnique({
+      where: { id: requestId },
+      include: { service: true, assignedProvider: true },
+    });
+    if (!req) throw new NotFoundException('Care request not found.');
+    if (!req.assignedProviderId) throw new BadRequestException('No healthcare provider assigned to this booking.');
+    if (req.providerResponse === 'ACCEPTED') throw new BadRequestException('Healthcare provider has already accepted this assignment.');
+
+    void this.notificationsService.create(req.assignedProviderId, {
+      title: `Urgent Reminder: Care Assignment Request (#${req.reference})`,
+      body: `Please respond (Accept or Decline) to your assigned care request for ${req.service.title}.`,
+      icon: 'warning',
+      iconBg: '#FEF3C7',
+      iconColor: '#D97706',
+    }).catch(() => {});
+
+    await this.logAuditAction(adminId, 'PROVIDER_ASSIGNMENT_REMINDER_SENT', `Sent reminder to provider for request ${req.reference}`, requestId);
+
+    return { success: true, message: `Reminder alert sent to ${req.assignedProvider?.displayName || 'assigned nurse'}.` };
   }
   async listCategories() { return this.prisma.productCategory.findMany({ orderBy: { name: 'asc' } }); }
   async createCategory(userId: string, dto: CreateCategoryDto) {

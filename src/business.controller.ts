@@ -59,6 +59,12 @@ export class BusinessController {
   @Post('service-requests/:id/assign-provider') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   assignProvider(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: AssignProviderDto) { return this.business.assignProvider(r.user.userId, id, dto); }
 
+  @Post('admin/care-requests/:id/assign') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  assignCareProvider(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: AssignProviderDto) { return this.business.assignProvider(r.user.userId, id, dto); }
+
+  @Post('admin/care-requests/:id/reminder') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  sendProviderAssignmentReminder(@Req() r: AuthRequest, @Param('id') id: string) { return this.business.sendProviderAssignmentReminder(r.user.userId, id); }
+
   @Get('shop/categories') listCategories() { return this.business.listCategories(); }
   @Post('shop/categories') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createCategory(@Req() r: AuthRequest, @Body() dto: CreateCategoryDto) { return this.business.createCategory(r.user.userId, dto); }
