@@ -812,13 +812,41 @@ export class BusinessService {
       include: { items: true, user: { select: { id: true, email: true, displayName: true } } },
     });
 
-    void this.notificationsService.create(updatedOrder.userId, {
-      title: `Order #${updatedOrder.reference} Status Update`,
-      body: `Your order status has been updated to ${nextStatus}.`,
-      icon: 'cube',
-      iconBg: '#F0FDF4',
-      iconColor: '#16A34A',
-    });
+    const notif = nextStatus === OrderStatus.PROCESSING
+      ? {
+          title: `Order #${updatedOrder.reference} Processing 📦`,
+          body: `Your marketplace order for ₦${Math.floor(updatedOrder.totalKobo / 100).toLocaleString()} is now being processed and packaged by GILEO logistics.`,
+          icon: 'cube',
+          iconBg: '#FFF0F0',
+          iconColor: '#F10505',
+        }
+      : nextStatus === OrderStatus.SHIPPED
+      ? {
+          title: `Order #${updatedOrder.reference} Dispatched 🚚`,
+          body: `Your marketplace order has been shipped and is in transit to your delivery address!`,
+          icon: 'airplane',
+          iconBg: '#DBEAFE',
+          iconColor: '#2563EB',
+        }
+      : nextStatus === OrderStatus.DELIVERED
+      ? {
+          title: `Order #${updatedOrder.reference} Delivered 🎉`,
+          body: `Your marketplace order has been successfully delivered. Thank you for shopping with GILEO Medicals!`,
+          icon: 'checkmark-circle',
+          iconBg: '#DCFCE7',
+          iconColor: '#16A34A',
+        }
+      : {
+          title: `Order #${updatedOrder.reference} Status Update`,
+          body: `Your marketplace order status has been updated to ${nextStatus}.`,
+          icon: 'receipt',
+          iconBg: '#F1F5F9',
+          iconColor: '#475569',
+        };
+
+    void this.notificationsService.create(updatedOrder.userId, notif).catch(() => {});
+
+    await this.logAuditAction(userId, 'MARKETPLACE_ORDER_STATUS_UPDATE', `Updated order ${updatedOrder.reference} status to ${nextStatus}`, updatedOrder.id);
 
     return updatedOrder;
   }
