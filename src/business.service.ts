@@ -2199,6 +2199,31 @@ Step 4: Visa Sponsorship & Interview Preparation`,
 
     const totalRevenueKobo = verifiedPayments.reduce((sum, p) => sum + (p.amountKobo || 0), 0);
 
+    // Calculate live 6-month revenue performance chart dynamically from real DB payments
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const now = new Date();
+    const chartLabels: string[] = [];
+    const chartDataPoints: number[] = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const startOfMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+      const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+
+      chartLabels.push(monthNames[d.getMonth()]);
+
+      const monthPayments = await this.prisma.payment.aggregate({
+        where: {
+          status: PaymentStatus.VERIFIED,
+          createdAt: { gte: startOfMonth, lte: endOfMonth },
+        },
+        _sum: { amountKobo: true },
+      });
+
+      const monthRevenueNaira = Math.round((monthPayments._sum.amountKobo || 0) / 100);
+      chartDataPoints.push(monthRevenueNaira);
+    }
+
     return {
       overview: {
         totalUsers,
@@ -2210,6 +2235,10 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         verifiedPaymentsCount: verifiedPayments.length,
         totalOrdersCount: allOrders.length,
         totalServiceRequestsCount: allServiceRequests.length,
+        revenueChart: {
+          labels: chartLabels,
+          dataPoints: chartDataPoints,
+        },
       },
       users: allUsers.map((u) => ({
         id: u.id,
