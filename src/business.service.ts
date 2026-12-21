@@ -2241,7 +2241,12 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       }),
       this.prisma.payment.findMany({
         where: { status: PaymentStatus.VERIFIED },
-        select: { amountKobo: true },
+        include: {
+          user: { select: { displayName: true, email: true } },
+          serviceRequest: { select: { reference: true, service: { select: { title: true } } } },
+          order: { select: { reference: true } },
+        },
+        orderBy: { createdAt: 'desc' },
       }),
       this.prisma.product.findMany({ orderBy: { createdAt: 'desc' } }),
       this.prisma.communityConversation.findMany({
@@ -2269,6 +2274,24 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const managersCount = allUsers.filter((u) => u.isManager).length;
 
     const totalRevenueKobo = verifiedPayments.reduce((sum, p) => sum + (p.amountKobo || 0), 0);
+
+    const marketplaceRevenueKobo = verifiedPayments
+      .filter((p) => p.purchaseType === PurchaseType.SHOP_ORDER || Boolean(p.orderId))
+      .reduce((sum, p) => sum + (p.amountKobo || 0), 0);
+
+    const healthcareServicesRevenueKobo = verifiedPayments
+      .filter((p) => p.purchaseType === PurchaseType.SERVICE_REQUEST || Boolean(p.serviceRequestId))
+      .reduce((sum, p) => sum + (p.amountKobo || 0), 0);
+
+    const learningRevenueKobo = verifiedPayments
+      .filter((p) => p.purchaseType === PurchaseType.EBOOK || p.purchaseType === PurchaseType.ELEVATE_COHORT || Boolean(p.ebookId) || Boolean(p.cohortId))
+      .reduce((sum, p) => sum + (p.amountKobo || 0), 0);
+
+    const marketplaceOrdersCount = allOrders.length;
+    const serviceRequestsCount = allServiceRequests.length;
+
+    const avgOrderValueKobo = marketplaceOrdersCount > 0 ? Math.round(marketplaceRevenueKobo / marketplaceOrdersCount) : 0;
+    const avgBookingValueKobo = serviceRequestsCount > 0 ? Math.round(healthcareServicesRevenueKobo / serviceRequestsCount) : 0;
 
     // Calculate live 6-month revenue performance chart dynamically from real DB payments
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -2310,6 +2333,24 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           labels: chartLabels,
           dataPoints: chartDataPoints,
         },
+      },
+      finance: {
+        totalRevenueKobo,
+        verifiedPaymentsCount: verifiedPayments.length,
+        marketplaceRevenueKobo,
+        healthcareServicesRevenueKobo,
+        learningRevenueKobo,
+        avgOrderValueKobo,
+        avgBookingValueKobo,
+        recentPayments: verifiedPayments.slice(0, 40).map((p) => ({
+          id: p.id,
+          reference: p.reference,
+          amountKobo: p.amountKobo,
+          purchaseType: p.purchaseType,
+          clientName: p.user?.displayName || p.user?.email?.split('@')[0] || 'Client',
+          serviceOrOrderRef: p.serviceRequest?.reference || p.order?.reference || p.reference,
+          verifiedAt: p.verifiedAt ? p.verifiedAt.toISOString() : p.createdAt.toISOString(),
+        })),
       },
       users: allUsers.map((u) => ({
         id: u.id,
