@@ -2128,6 +2128,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
 
     const [
       allUsers,
+      allServices,
       allServiceRequests,
       allOrders,
       verifiedPayments,
@@ -2156,6 +2157,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           createdAt: true,
         },
       }),
+      this.prisma.service.findMany({ orderBy: { createdAt: 'desc' } }),
       this.prisma.serviceRequest.findMany({
         include: {
           service: true,
@@ -2257,6 +2259,25 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         createdAt: u.createdAt.toISOString(),
       })),
       healthcareManagement: {
+        services: allServices.map((s) => ({
+          id: s.id,
+          slug: s.slug,
+          title: s.title,
+          description: s.description,
+          audience: s.audience,
+          whatIsIncluded: s.whatIsIncluded,
+          priceKobo: s.priceKobo,
+          priceLabel: s.priceLabel,
+          status: s.status,
+          createdAt: s.createdAt.toISOString(),
+        })),
+        providers: allUsers
+          .filter((u) => u.isHealthcareProvider)
+          .map((p) => ({
+            id: p.id,
+            displayName: p.displayName || p.email?.split('@')[0] || 'Healthcare Nurse',
+            email: p.email,
+          })),
         requests: allServiceRequests.map((r) => ({
           id: r.id,
           reference: r.reference,
