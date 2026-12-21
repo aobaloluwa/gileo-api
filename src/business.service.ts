@@ -15,7 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondStaffApprovalDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondStaffApprovalDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateStaffRoleDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -2458,6 +2458,42 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       title: 'Internal Operations Onboarding',
       body: `Congratulations! Your account has been appointed as ${updated.jobTitle} in the ${updated.department} Department.`,
       icon: 'briefcase',
+    }).catch(() => {});
+
+    return updated;
+  }
+
+  async updateStaffRole(adminId: string, staffUserId: string, dto: UpdateStaffRoleDto) {
+    await this.requireAdmin(adminId);
+    const target = await this.prisma.user.findUnique({ where: { id: staffUserId } });
+    if (!target) throw new NotFoundException('Staff member account not found.');
+
+    const isRevokingStaff = dto.isStaff === false;
+
+    const updated = await this.prisma.user.update({
+      where: { id: staffUserId },
+      data: {
+        ...(dto.department !== undefined && { department: dto.department.trim() }),
+        ...(dto.jobTitle !== undefined && { jobTitle: dto.jobTitle.trim() }),
+        ...(dto.isManager !== undefined && { isManager: dto.isManager }),
+        ...(isRevokingStaff ? { isStaff: false, isManager: false } : {}),
+      },
+    });
+
+    const actionType = isRevokingStaff
+      ? 'STAFF_ROLE_REVOKE'
+      : dto.isManager !== undefined
+      ? (dto.isManager ? 'STAFF_ROLE_UPGRADE_MANAGER' : 'STAFF_ROLE_DOWNGRADE')
+      : 'STAFF_ROLE_UPDATE';
+
+    await this.logAuditAction(adminId, actionType, `Updated staff role for ${updated.email}: Department=${updated.department}, JobTitle=${updated.jobTitle}, Manager=${updated.isManager}, Staff=${updated.isStaff}`, updated.id);
+
+    await this.createNotification(updated.id, {
+      title: 'Staff Profile & Role Updated',
+      body: isRevokingStaff
+        ? 'Your internal staff access has been removed by system administration.'
+        : `Your staff profile has been updated to ${updated.jobTitle} in ${updated.department} Department.`,
+      icon: isRevokingStaff ? 'close-circle' : 'briefcase',
     }).catch(() => {});
 
     return updated;

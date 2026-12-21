@@ -303,6 +303,13 @@ export class CreateStaffAccountDto {
   @IsOptional() @IsString() responsibilities?: string;
 }
 
+export class UpdateStaffRoleDto {
+  @IsOptional() @IsString() department?: string;
+  @IsOptional() @IsString() jobTitle?: string;
+  @IsOptional() @IsBoolean() isManager?: boolean;
+  @IsOptional() @IsBoolean() isStaff?: boolean;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',

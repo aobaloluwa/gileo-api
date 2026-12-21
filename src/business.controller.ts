@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateReviewDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, RespondStaffApprovalDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateReviewDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, RespondStaffApprovalDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateStaffRoleDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -277,6 +277,11 @@ export class BusinessController {
   @Post('admin/staff/create') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createStaffAccount(@Req() r: AuthRequest, @Body() dto: CreateStaffAccountDto) {
     return this.business.createStaffAccount(r.user.userId, dto);
+  }
+
+  @Patch('admin/staff/:id/update-role') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  updateStaffRole(@Req() r: AuthRequest, @Param('id') id: string, @Body() dto: UpdateStaffRoleDto) {
+    return this.business.updateStaffRole(r.user.userId, id, dto);
   }
 
   @Get('admin/audit-logs') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
