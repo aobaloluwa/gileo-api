@@ -291,8 +291,24 @@ export class BusinessController {
   }
 
   @Get('admin/audit-logs') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
-  getAuditLogs(@Req() r: AuthRequest) {
-    return this.business.getAuditLogs(r.user.userId);
+  getAuditLogs(
+    @Req() r: AuthRequest,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('sort') sort?: 'desc' | 'asc',
+  ) {
+    return this.business.getAuditLogs(
+      r.user.userId,
+      page ? parseInt(page, 10) : 1,
+      limit ? parseInt(limit, 10) : 20,
+      search,
+      startDate,
+      endDate,
+      sort,
+    );
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

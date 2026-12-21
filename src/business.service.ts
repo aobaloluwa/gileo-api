@@ -2630,13 +2630,63 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     return updated;
   }
 
-  async getAuditLogs(adminId: string) {
+  async getAuditLogs(
+    adminId: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+    startDate?: string,
+    endDate?: string,
+    sort: 'desc' | 'asc' = 'desc',
+  ) {
     await this.requireAdmin(adminId);
-    return this.prisma.auditLog.findMany({
-      take: 50,
-      orderBy: { createdAt: 'desc' },
-      include: { actor: { select: { displayName: true, email: true } } },
-    });
+
+    const skip = (Math.max(1, page) - 1) * limit;
+    const where: any = {};
+
+    if (search && search.trim()) {
+      const q = search.toLowerCase().trim();
+      where.OR = [
+        { action: { contains: q, mode: 'insensitive' } },
+        { details: { contains: q, mode: 'insensitive' } },
+        { actor: { displayName: { contains: q, mode: 'insensitive' } } },
+        { actor: { email: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    if (startDate || endDate) {
+      where.createdAt = {};
+      if (startDate) where.createdAt.gte = new Date(startDate);
+      if (endDate) where.createdAt.lte = new Date(endDate);
+    }
+
+    const [totalCount, logs] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({
+        where,
+        take: limit,
+        skip,
+        orderBy: { createdAt: sort },
+        include: { actor: { select: { displayName: true, email: true } } },
+      }),
+    ]);
+
+    const totalPages = Math.ceil(totalCount / limit);
+    const hasNextPage = page < totalPages;
+
+    return {
+      logs: logs.map((a) => ({
+        id: a.id,
+        actorName: a.actor?.displayName || a.actor?.email || 'System Admin',
+        action: a.action,
+        details: a.details,
+        createdAt: a.createdAt.toISOString(),
+      })),
+      totalCount,
+      page,
+      totalPages,
+      hasNextPage,
+    };
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {
