@@ -2161,8 +2161,8 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       this.prisma.serviceRequest.findMany({
         include: {
           service: true,
-          user: { select: { displayName: true, email: true } },
-          assignedProvider: { select: { displayName: true, email: true } },
+          user: { select: { displayName: true, email: true, phoneNumber: true } },
+          assignedProvider: { select: { displayName: true, email: true, phoneNumber: true } },
           careReport: true,
         },
         orderBy: { createdAt: 'desc' },
@@ -2278,18 +2278,60 @@ Step 4: Visa Sponsorship & Interview Preparation`,
             displayName: p.displayName || p.email?.split('@')[0] || 'Healthcare Nurse',
             email: p.email,
           })),
-        requests: allServiceRequests.map((r) => ({
-          id: r.id,
-          reference: r.reference,
-          serviceTitle: r.service.title,
-          clientName: r.user.displayName || 'Client',
-          assignedProviderName: r.assignedProvider?.displayName || 'Unassigned',
-          status: r.status,
-          providerResponse: r.providerResponse || 'PENDING',
-          amountKobo: r.amountKobo,
-          createdAt: r.createdAt.toISOString(),
-          hasCareReport: Boolean(r.careReport),
-        })),
+        requests: allServiceRequests.map((r) => {
+          const hasReport = Boolean(r.careReport);
+          const pResponse = r.providerResponse || 'PENDING';
+          let currentStep = 1;
+          let stepName = '1. Booking Submitted';
+
+          if (r.status === 'COMPLETED') {
+            currentStep = 6;
+            stepName = '6. Assignment Completed';
+          } else if (hasReport || r.status === 'UNDER_REVIEW') {
+            currentStep = 5;
+            stepName = '5. Care Report Submitted';
+          } else if (r.status === 'IN_PROGRESS') {
+            currentStep = 4;
+            stepName = '4. Care Delivery In Progress';
+          } else if (pResponse === 'ACCEPTED') {
+            currentStep = 3;
+            stepName = '3. Provider Accepted Assignment';
+          } else if (r.assignedProviderId || r.status === 'ASSIGNED') {
+            currentStep = 2;
+            stepName = pResponse === 'DECLINED' ? '2. Provider Declined (Requires Reassignment)' : '2. Provider Assigned (Awaiting Response)';
+          }
+
+          return {
+            id: r.id,
+            reference: r.reference,
+            serviceTitle: r.service.title,
+            clientName: r.user.displayName || 'Client',
+            clientPhone: r.user.phoneNumber || null,
+            location: r.location || 'Client Registered Address',
+            customerNote: r.customerNote || null,
+            preferredDate: r.preferredDate ? r.preferredDate.toISOString() : null,
+            assignedProviderId: r.assignedProviderId || null,
+            assignedProviderName: r.assignedProvider?.displayName || 'Unassigned',
+            assignedProviderPhone: r.assignedProvider?.phoneNumber || null,
+            status: r.status,
+            providerResponse: pResponse,
+            providerRespondedAt: r.providerRespondedAt ? r.providerRespondedAt.toISOString() : null,
+            amountKobo: r.amountKobo,
+            createdAt: r.createdAt.toISOString(),
+            currentStep,
+            stepName,
+            careReport: r.careReport
+              ? {
+                  id: r.careReport.id,
+                  vitalsSummary: r.careReport.vitalsSummary,
+                  treatmentGiven: r.careReport.treatmentGiven,
+                  clinicalNotes: r.careReport.clinicalNotes,
+                  recommendations: r.careReport.recommendations,
+                  createdAt: r.careReport.createdAt.toISOString(),
+                }
+              : null,
+          };
+        }),
         careReports: careReports.map((cr) => ({
           id: cr.id,
           reference: cr.serviceRequest.reference,
