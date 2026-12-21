@@ -375,7 +375,16 @@ export class BusinessService {
   }
   async listMyServiceRequests(userId: string) {
     await this.requireUser(userId);
-    return this.prisma.serviceRequest.findMany({ where: { userId }, include: { service: true, assignedProvider: { select: { id: true, displayName: true } }, payments: { select: { reference: true, status: true, amountKobo: true, currency: true } } }, orderBy: { createdAt: 'desc' } });
+    return this.prisma.serviceRequest.findMany({
+      where: { userId },
+      include: {
+        service: true,
+        assignedProvider: { select: { id: true, displayName: true, email: true, phoneNumber: true } },
+        careReport: { select: { id: true, vitalsSummary: true, treatmentGiven: true, clinicalNotes: true, createdAt: true } },
+        payments: { select: { reference: true, status: true, amountKobo: true, currency: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
   async listAllServiceRequests(userId: string) {
     await this.requirePermission(userId, 'SERVICE_REQUESTS_READ');
