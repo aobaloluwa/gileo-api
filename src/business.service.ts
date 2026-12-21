@@ -2350,11 +2350,73 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
     if (!target) throw new NotFoundException('User account not found.');
 
-    await this.prisma.user.delete({ where: { id: targetUserId } });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        // 1. Delete payments associated with user or user's service requests
+        await tx.payment.deleteMany({
+          where: { OR: [{ userId: targetUserId }, { serviceRequest: { userId: targetUserId } }] },
+        });
 
-    await this.logAuditAction(adminId, 'USER_ACCOUNT_DELETE_PERMANENT', `Permanently deleted user account ${target.email}`, targetUserId);
+        // 2. Delete provider care reports & care onboarding
+        await tx.providerCareReport.deleteMany({
+          where: { OR: [{ providerId: targetUserId }, { serviceRequest: { userId: targetUserId } }] },
+        });
+        await tx.careOnboarding.deleteMany({
+          where: { OR: [{ userId: targetUserId }, { serviceRequest: { userId: targetUserId } }] },
+        });
 
-    return { success: true, message: `Account for ${target.displayName || target.email} has been permanently deleted.` };
+        // 3. Unassign provider & supervisor dependencies
+        await tx.serviceRequest.updateMany({
+          where: { assignedProviderId: targetUserId },
+          data: { assignedProviderId: null, providerResponse: 'DECLINED' },
+        });
+        await tx.user.updateMany({
+          where: { supervisorId: targetUserId },
+          data: { supervisorId: null },
+        });
+
+        // 4. Delete service requests & orders
+        await tx.serviceRequest.deleteMany({ where: { userId: targetUserId } });
+        await tx.order.deleteMany({ where: { userId: targetUserId } });
+
+        // 5. Delete support tickets, messages, reviews & purchases
+        await tx.supportMessage.deleteMany({ where: { authorId: targetUserId } });
+        await tx.supportTicket.deleteMany({ where: { userId: targetUserId } });
+        await tx.review.deleteMany({ where: { userId: targetUserId } });
+        await tx.learningPurchase.deleteMany({ where: { userId: targetUserId } });
+        await tx.entitlement.deleteMany({ where: { userId: targetUserId } });
+        await tx.cohortEnrollment.deleteMany({ where: { userId: targetUserId } });
+
+        // 6. Delete community messages & memberships
+        await tx.communityMessage.deleteMany({ where: { senderId: targetUserId } });
+        await tx.communityConversationMember.deleteMany({ where: { userId: targetUserId } });
+        await tx.communityMembership.deleteMany({ where: { userId: targetUserId } });
+
+        // 7. Delete staff tasks, updates, approval requests & escalations
+        await tx.staffTaskUpdate.deleteMany({ where: { authorId: targetUserId } });
+        await tx.staffTask.deleteMany({ where: { assignedToId: targetUserId } });
+        await tx.staffApprovalRequest.deleteMany({ where: { staffId: targetUserId } });
+        await tx.managerEscalation.deleteMany({ where: { managerId: targetUserId } });
+        await tx.providerAvailability.deleteMany({ where: { providerId: targetUserId } });
+
+        // 8. Delete notifications, permissions, tokens & auth identities
+        await tx.notification.deleteMany({ where: { userId: targetUserId } });
+        await tx.userPermission.deleteMany({ where: { OR: [{ userId: targetUserId }, { grantedBy: targetUserId }] } });
+        await tx.authIdentity.deleteMany({ where: { userId: targetUserId } });
+        await tx.refreshSession.deleteMany({ where: { userId: targetUserId } });
+        await tx.authActionToken.deleteMany({ where: { userId: targetUserId } });
+        await tx.auditLog.deleteMany({ where: { actorId: targetUserId } });
+
+        // 9. Finally delete the user account
+        await tx.user.delete({ where: { id: targetUserId } });
+      });
+
+      await this.logAuditAction(adminId, 'USER_ACCOUNT_DELETE_PERMANENT', `Permanently deleted user account ${target.email}`, targetUserId);
+
+      return { success: true, message: `Account for ${target.displayName || target.email} has been permanently deleted.` };
+    } catch (err: any) {
+      throw new BadRequestException(`Could not delete user account: ${err?.message || 'Database dependency error'}`);
+    }
   }
 
   async createStaffAccount(adminId: string, dto: CreateStaffAccountDto) {
