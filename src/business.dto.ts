@@ -287,6 +287,23 @@ export class CreateManagerEscalationDto {
   @IsOptional() @IsString() priority?: string;
 }
 
+export class ToggleUserVerificationDto {
+  @IsUUID() targetUserId!: string;
+  @IsOptional() @IsBoolean() isVerifiedProfessional?: boolean;
+  @IsOptional() @IsBoolean() isHealthcareProvider?: boolean;
+  @IsOptional() @IsBoolean() isStaff?: boolean;
+  @IsOptional() @IsBoolean() isManager?: boolean;
+}
+
+export class CreateStaffAccountDto {
+  @IsString() email!: string;
+  @IsString() displayName!: string;
+  @IsString() department!: string;
+  @IsString() jobTitle!: string;
+  @IsOptional() @IsBoolean() isManager?: boolean;
+  @IsOptional() @IsString() responsibilities?: string;
+}
+
 export const GILEO_USER_PERMISSIONS = [
   'DASHBOARD_READ', 'SERVICE_CATALOG_MANAGE', 'SERVICE_REQUESTS_READ', 'SERVICE_REQUESTS_MANAGE',
   'SERVICE_PROVIDER_ASSIGN', 'INVENTORY_MANAGE', 'ORDERS_READ', 'ORDERS_MANAGE', 'PAYMENTS_READ',

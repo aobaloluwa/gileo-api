@@ -15,7 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from './prisma/prisma.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondStaffApprovalDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondStaffApprovalDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, GILEO_USER_PERMISSIONS, InitializePaymentDto, SetUserPermissionsDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -2109,6 +2109,231 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         priority: dto.priority || 'HIGH',
         status: 'ESCALATED',
       },
+    });
+  }
+
+  async logAuditAction(actorId: string, action: string, details: string, targetId?: string) {
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action,
+        details,
+        targetId: targetId || null,
+      },
+    }).catch(() => {});
+  }
+
+  async getExecutiveDashboard(userId: string) {
+    await this.requireAdmin(userId);
+
+    const [
+      allUsers,
+      allServiceRequests,
+      allOrders,
+      verifiedPayments,
+      allProducts,
+      allConversations,
+      elevateModules,
+      auditLogs,
+      careReports,
+    ] = await Promise.all([
+      this.prisma.user.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          email: true,
+          displayName: true,
+          phoneNumber: true,
+          role: true,
+          isVerifiedProfessional: true,
+          isHealthcareProvider: true,
+          isStaff: true,
+          isManager: true,
+          isExecutive: true,
+          department: true,
+          jobTitle: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.serviceRequest.findMany({
+        include: {
+          service: true,
+          user: { select: { displayName: true, email: true } },
+          assignedProvider: { select: { displayName: true, email: true } },
+          careReport: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.order.findMany({
+        include: { user: { select: { displayName: true, email: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.payment.findMany({
+        where: { status: PaymentStatus.VERIFIED },
+        select: { amountKobo: true },
+      }),
+      this.prisma.product.findMany({ orderBy: { createdAt: 'desc' } }),
+      this.prisma.communityConversation.findMany({
+        include: { _count: { select: { members: true, messages: true } } },
+      }),
+      this.prisma.elevateModule.findMany({ orderBy: { createdAt: 'desc' } }),
+      this.prisma.auditLog.findMany({
+        take: 20,
+        orderBy: { createdAt: 'desc' },
+        include: { actor: { select: { displayName: true, email: true } } },
+      }),
+      this.prisma.providerCareReport.findMany({
+        include: {
+          provider: { select: { displayName: true } },
+          serviceRequest: { select: { reference: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const totalUsers = allUsers.length;
+    const verifiedPros = allUsers.filter((u) => u.isVerifiedProfessional).length;
+    const healthcareProviders = allUsers.filter((u) => u.isHealthcareProvider).length;
+    const staffCount = allUsers.filter((u) => u.isStaff).length;
+    const managersCount = allUsers.filter((u) => u.isManager).length;
+
+    const totalRevenueKobo = verifiedPayments.reduce((sum, p) => sum + (p.amountKobo || 0), 0);
+    const estimatedExpensesKobo = Math.round(totalRevenueKobo * 0.25);
+    const estimatedProfitKobo = totalRevenueKobo - estimatedExpensesKobo;
+
+    return {
+      overview: {
+        totalUsers,
+        verifiedPros,
+        healthcareProviders,
+        staffCount,
+        managersCount,
+        totalRevenueKobo,
+        estimatedExpensesKobo,
+        estimatedProfitKobo,
+        totalOrdersCount: allOrders.length,
+        totalServiceRequestsCount: allServiceRequests.length,
+      },
+      users: allUsers.map((u) => ({
+        id: u.id,
+        displayName: u.displayName || u.email?.split('@')[0] || 'User',
+        email: u.email,
+        phoneNumber: u.phoneNumber,
+        role: u.role,
+        isVerifiedProfessional: u.isVerifiedProfessional,
+        isHealthcareProvider: u.isHealthcareProvider,
+        isStaff: u.isStaff,
+        isManager: u.isManager,
+        department: u.department,
+        jobTitle: u.jobTitle,
+        createdAt: u.createdAt.toISOString(),
+      })),
+      healthcareManagement: {
+        requests: allServiceRequests.map((r) => ({
+          id: r.id,
+          reference: r.reference,
+          serviceTitle: r.service.title,
+          clientName: r.user.displayName || 'Client',
+          assignedProviderName: r.assignedProvider?.displayName || 'Unassigned',
+          status: r.status,
+          providerResponse: r.providerResponse || 'PENDING',
+          amountKobo: r.amountKobo,
+          createdAt: r.createdAt.toISOString(),
+          hasCareReport: Boolean(r.careReport),
+        })),
+        careReports: careReports.map((cr) => ({
+          id: cr.id,
+          reference: cr.serviceRequest.reference,
+          providerName: cr.provider.displayName || 'Healthcare Provider',
+          vitalsSummary: cr.vitalsSummary,
+          treatmentGiven: cr.treatmentGiven,
+          clinicalNotes: cr.clinicalNotes,
+          createdAt: cr.createdAt.toISOString(),
+        })),
+      },
+      marketplace: {
+        products: allProducts,
+        orders: allOrders.map((o) => ({
+          id: o.id,
+          reference: o.reference,
+          clientName: o.user.displayName || 'Client',
+          status: o.status,
+          totalKobo: o.totalKobo,
+          createdAt: o.createdAt.toISOString(),
+        })),
+      },
+      community: {
+        conversationsCount: allConversations.length,
+        elevateModulesCount: elevateModules.length,
+        elevateModules,
+      },
+      auditLogs: auditLogs.map((a) => ({
+        id: a.id,
+        actorName: a.actor.displayName || a.actor.email || 'Admin',
+        action: a.action,
+        details: a.details,
+        createdAt: a.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async toggleUserVerificationFlags(adminId: string, dto: ToggleUserVerificationDto) {
+    await this.requireAdmin(adminId);
+    const target = await this.prisma.user.findUnique({ where: { id: dto.targetUserId } });
+    if (!target) throw new NotFoundException('Target user account not found.');
+
+    const updated = await this.prisma.user.update({
+      where: { id: dto.targetUserId },
+      data: {
+        ...(dto.isVerifiedProfessional !== undefined && { isVerifiedProfessional: dto.isVerifiedProfessional }),
+        ...(dto.isHealthcareProvider !== undefined && { isHealthcareProvider: dto.isHealthcareProvider }),
+        ...(dto.isStaff !== undefined && { isStaff: dto.isStaff }),
+        ...(dto.isManager !== undefined && { isManager: dto.isManager }),
+      },
+    });
+
+    await this.logAuditAction(adminId, 'USER_VERIFICATION_TOGGLE', `Updated roles/verification flags for user ${target.email}`, dto.targetUserId);
+
+    return updated;
+  }
+
+  async createStaffAccount(adminId: string, dto: CreateStaffAccountDto) {
+    await this.requireAdmin(adminId);
+    let targetUser = await this.prisma.user.findUnique({ where: { email: dto.email.trim().toLowerCase() } });
+
+    if (!targetUser) {
+      targetUser = await this.prisma.user.create({
+        data: {
+          email: dto.email.trim().toLowerCase(),
+          displayName: dto.displayName.trim(),
+          role: UserRole.CUSTOMER,
+        },
+      });
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: targetUser.id },
+      data: {
+        displayName: dto.displayName.trim(),
+        isStaff: true,
+        ...(dto.isManager !== undefined && { isManager: dto.isManager }),
+        department: dto.department.trim(),
+        jobTitle: dto.jobTitle.trim(),
+        responsibilities: dto.responsibilities ? dto.responsibilities.trim() : null,
+      },
+    });
+
+    await this.logAuditAction(adminId, 'STAFF_ACCOUNT_CREATE', `Created/upgraded staff account for ${updated.email} in ${updated.department}`, updated.id);
+
+    return updated;
+  }
+
+  async getAuditLogs(adminId: string) {
+    await this.requireAdmin(adminId);
+    return this.prisma.auditLog.findMany({
+      take: 50,
+      orderBy: { createdAt: 'desc' },
+      include: { actor: { select: { displayName: true, email: true } } },
     });
   }
 

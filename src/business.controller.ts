@@ -5,7 +5,7 @@ import { Request } from 'express';
 import { JwtAuthGuard } from './auth/guards/jwt-auth/jwt-auth.guard';
 import { BusinessService } from './business.service';
 import {
-  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateReviewDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, RespondStaffApprovalDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
+  AssignProviderDto, AssignSupportTicketDto, CareOnboardingDto, CreateAnnouncementDto, CreateCategoryDto, CreateCohortDto, CreateCommunityResourceDto, CreateConversationDto, CreateEbookDto, CreateElevateModuleDto, CreateManagerEscalationDto, CreateManagerTaskDto, CreateOrderDto, CreateReviewDto, CreateStaffAccountDto, CreateStaffApprovalRequestDto, CreateSupportMessageDto, RespondAssignmentDto, RespondStaffApprovalDto, SendMessageDto, SetUserPermissionsDto, SubmitCareReportDto, SubmitTaskUpdateDto, ToggleUserVerificationDto, UpdateProviderAvailabilityDto, UpdateTaskStatusDto,
   CreateProductDto, CreateServiceDto, CreateServiceRequestDto,
   CreateSupportTicketDto, CreateVariantDto, InitializePaymentDto, UpdateCohortDto, UpdateEbookDto, UpdateElevateModuleDto, UpdateProductDto, UpdateServiceDto, UpdateStatusDto, UpdateUserRoleDto,
 } from './business.dto';
@@ -252,6 +252,26 @@ export class BusinessController {
   @Post('manager/escalations') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createManagerEscalation(@Req() r: AuthRequest, @Body() dto: CreateManagerEscalationDto) {
     return this.business.createManagerEscalation(r.user.userId, dto);
+  }
+
+  @Get('admin/dashboard') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getExecutiveDashboard(@Req() r: AuthRequest) {
+    return this.business.getExecutiveDashboard(r.user.userId);
+  }
+
+  @Post('admin/users/toggle-verification') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  toggleUserVerificationFlags(@Req() r: AuthRequest, @Body() dto: ToggleUserVerificationDto) {
+    return this.business.toggleUserVerificationFlags(r.user.userId, dto);
+  }
+
+  @Post('admin/staff/create') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  createStaffAccount(@Req() r: AuthRequest, @Body() dto: CreateStaffAccountDto) {
+    return this.business.createStaffAccount(r.user.userId, dto);
+  }
+
+  @Get('admin/audit-logs') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getAuditLogs(@Req() r: AuthRequest) {
+    return this.business.getAuditLogs(r.user.userId);
   }
 
   @Get('notifications') @UseGuards(JwtAuthGuard) @ApiBearerAuth()

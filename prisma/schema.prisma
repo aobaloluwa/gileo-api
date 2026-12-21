@@ -137,6 +137,7 @@ model User {
   staffTaskUpdates     StaffTaskUpdate[]
   staffApprovalRequests StaffApprovalRequest[]
   managerEscalations   ManagerEscalation[]
+  auditLogs            AuditLog[]
 
   @@map("users")
 }
@@ -670,6 +671,20 @@ model ManagerEscalation {
 
   @@index([managerId])
   @@map("manager_escalations")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String   @db.Uuid
+  action      String   @db.VarChar(120)
+  details     String   @db.Text
+  targetId    String?  @db.Uuid
+  createdAt   DateTime @default(now())
+
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
 }
 
 model CommunityConversation {
