@@ -300,9 +300,16 @@ export class BusinessService {
   async updateServiceStatus(userId: string, id: string, dto: UpdateStatusDto) {
     await this.requirePermission(userId, 'SERVICE_REQUESTS_MANAGE');
     if (!Object.values(ServiceRequestStatus).includes(dto.status as ServiceRequestStatus)) throw new BadRequestException('Invalid service request status.');
-    const request = await this.prisma.serviceRequest.findUnique({ where: { id } });
+    const request = await this.prisma.serviceRequest.findUnique({
+      where: { id },
+      include: { careReport: true },
+    });
     if (!request) throw new NotFoundException('Service request not found.');
     const status = dto.status as ServiceRequestStatus;
+
+    if (status === ServiceRequestStatus.COMPLETED && !request.careReport && request.status !== ServiceRequestStatus.UNDER_REVIEW) {
+      throw new BadRequestException('Healthcare provider must deliver the service and submit a clinical care report before booking can be completed and closed.');
+    }
 
     const availabilityConfirmed = (status === ServiceRequestStatus.ACCEPTED || status === ServiceRequestStatus.ASSIGNED || status === ServiceRequestStatus.IN_PROGRESS || status === ServiceRequestStatus.COMPLETED) ? true : request.availabilityConfirmed;
 
