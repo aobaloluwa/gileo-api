@@ -631,16 +631,15 @@ export class BusinessService {
     const slug = dto.slug || dto.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `product-${Date.now()}`;
     const description = dto.description || 'Premium Gileo medical product';
 
-    let imagesPayload: any = dto.images ?? [];
-    if (dto.colors || dto.sizes) {
-      imagesPayload = {
-        urls: Array.isArray(dto.images) ? dto.images : [],
-        colors: dto.colors || [],
-        sizes: dto.sizes || [],
-      };
-    }
+    const rawUrls = Array.isArray(dto.images) ? dto.images : (dto.coverImage ? [dto.coverImage] : []);
+    const imagesPayload = {
+      urls: rawUrls,
+      coverImage: dto.coverImage || rawUrls[0] || null,
+      colors: dto.colors || [],
+      sizes: dto.sizes || [],
+    };
 
-    const { colors, sizes, categoryName, category, ...rest } = dto as any;
+    const { colors, sizes, categoryName, category, coverImage, ...rest } = dto as any;
     return this.prisma.product.create({
       data: {
         ...rest,
@@ -682,27 +681,25 @@ export class BusinessService {
       }
     }
 
-    let imagesPayload: any = dto.images;
-    if (dto.colors || dto.sizes || Array.isArray(dto.images)) {
-      const existingImages = existing.images as any;
-      const currentUrls = Array.isArray(dto.images)
-        ? dto.images
-        : (Array.isArray(existingImages?.urls) ? existingImages.urls : (Array.isArray(existingImages) ? existingImages : []));
+    const existingImages = (existing.images as any) || {};
+    const currentUrls = Array.isArray(dto.images)
+      ? dto.images
+      : (dto.coverImage ? [dto.coverImage] : (Array.isArray(existingImages?.urls) ? existingImages.urls : (Array.isArray(existingImages) ? existingImages : [])));
 
-      imagesPayload = {
-        urls: currentUrls,
-        colors: dto.colors ?? (existingImages?.colors || []),
-        sizes: dto.sizes ?? (existingImages?.sizes || []),
-      };
-    }
+    const imagesPayload = {
+      urls: currentUrls,
+      coverImage: dto.coverImage || currentUrls[0] || (existingImages?.coverImage || null),
+      colors: dto.colors ?? (existingImages?.colors || []),
+      sizes: dto.sizes ?? (existingImages?.sizes || []),
+    };
 
-    const { colors, sizes, categoryName, category, ...restDto } = dto as any;
+    const { colors, sizes, categoryName, category, coverImage, ...restDto } = dto as any;
     return this.prisma.product.update({
       where: { id },
       data: {
         ...restDto,
         ...(categoryId ? { categoryId } : {}),
-        ...(imagesPayload !== undefined ? { images: imagesPayload as any } : {}),
+        images: imagesPayload as any,
       },
     });
   }
