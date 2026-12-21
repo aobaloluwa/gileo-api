@@ -33,6 +33,7 @@ export class CreateProductDto {
   @IsInt() @Min(0) priceKobo!: number;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) stock?: number;
   @IsOptional() @IsArray() images?: string[];
+  @IsOptional() @IsString() coverImage?: string;
   @IsOptional() @IsArray() colors?: any[];
   @IsOptional() @IsArray() sizes?: any[];
   @IsOptional() @IsBoolean() isDemo?: boolean;
@@ -125,6 +126,7 @@ export class UpdateProductDto {
   @IsOptional() @IsInt() @Min(0) priceKobo?: number;
   @IsOptional() @IsInt() @Min(0) @Max(1000000) stock?: number;
   @IsOptional() @IsArray() images?: string[];
+  @IsOptional() @IsString() coverImage?: string;
   @IsOptional() @IsArray() colors?: any[];
   @IsOptional() @IsArray() sizes?: any[];
   @IsOptional() @IsBoolean() isDemo?: boolean;
