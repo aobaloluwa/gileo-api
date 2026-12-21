@@ -2152,6 +2152,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           isExecutive: true,
           department: true,
           jobTitle: true,
+          status: true,
           createdAt: true,
         },
       }),
@@ -2252,6 +2253,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         isManager: u.isManager,
         department: u.department,
         jobTitle: u.jobTitle,
+        status: u.status || 'ACTIVE',
         createdAt: u.createdAt.toISOString(),
       })),
       healthcareManagement: {
@@ -2321,6 +2323,38 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     await this.logAuditAction(adminId, 'USER_VERIFICATION_TOGGLE', `Updated roles/verification flags for user ${target.email}`, dto.targetUserId);
 
     return updated;
+  }
+
+  async toggleUserAccountStatus(adminId: string, targetUserId: string) {
+    await this.requireAdmin(adminId);
+    if (adminId === targetUserId) throw new BadRequestException('You cannot deactivate your own master admin account.');
+
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target) throw new NotFoundException('User account not found.');
+
+    const nextStatus = target.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    const updated = await this.prisma.user.update({
+      where: { id: targetUserId },
+      data: { status: nextStatus },
+    });
+
+    await this.logAuditAction(adminId, 'USER_ACCOUNT_STATUS_TOGGLE', `Account ${nextStatus === 'SUSPENDED' ? 'temporarily deactivated' : 'reactivated'} for user ${target.email}`, targetUserId);
+
+    return { success: true, status: updated.status, message: `Account for ${target.displayName || target.email} has been ${nextStatus === 'SUSPENDED' ? 'temporarily deactivated' : 'reactivated'}.` };
+  }
+
+  async deleteUserAccountPermanently(adminId: string, targetUserId: string) {
+    await this.requireAdmin(adminId);
+    if (adminId === targetUserId) throw new BadRequestException('You cannot delete your own master admin account.');
+
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target) throw new NotFoundException('User account not found.');
+
+    await this.prisma.user.delete({ where: { id: targetUserId } });
+
+    await this.logAuditAction(adminId, 'USER_ACCOUNT_DELETE_PERMANENT', `Permanently deleted user account ${target.email}`, targetUserId);
+
+    return { success: true, message: `Account for ${target.displayName || target.email} has been permanently deleted.` };
   }
 
   async createStaffAccount(adminId: string, dto: CreateStaffAccountDto) {

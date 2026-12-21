@@ -264,6 +264,16 @@ export class BusinessController {
     return this.business.toggleUserVerificationFlags(r.user.userId, dto);
   }
 
+  @Post('admin/users/:id/toggle-status') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  toggleUserAccountStatus(@Req() r: AuthRequest, @Param('id') id: string) {
+    return this.business.toggleUserAccountStatus(r.user.userId, id);
+  }
+
+  @Delete('admin/users/:id') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  deleteUserAccountPermanently(@Req() r: AuthRequest, @Param('id') id: string) {
+    return this.business.deleteUserAccountPermanently(r.user.userId, id);
+  }
+
   @Post('admin/staff/create') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createStaffAccount(@Req() r: AuthRequest, @Body() dto: CreateStaffAccountDto) {
     return this.business.createStaffAccount(r.user.userId, dto);

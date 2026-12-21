@@ -106,6 +106,7 @@ model User {
 
   emailVerifiedAt DateTime?
   phoneVerifiedAt DateTime?
+  status          String         @default("ACTIVE") @db.VarChar(30)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
