@@ -2433,31 +2433,32 @@ Step 4: Visa Sponsorship & Interview Preparation`,
 
   async createStaffAccount(adminId: string, dto: CreateStaffAccountDto) {
     await this.requireAdmin(adminId);
-    let targetUser = await this.prisma.user.findUnique({ where: { email: dto.email.trim().toLowerCase() } });
-
-    if (!targetUser) {
-      targetUser = await this.prisma.user.create({
-        data: {
-          email: dto.email.trim().toLowerCase(),
-          displayName: dto.displayName.trim(),
-          role: UserRole.CUSTOMER,
-        },
-      });
-    }
+    const targetUser = await this.prisma.user.findUnique({ where: { id: dto.targetUserId } });
+    if (!targetUser) throw new NotFoundException('Selected user account not found.');
 
     const updated = await this.prisma.user.update({
       where: { id: targetUser.id },
       data: {
-        displayName: dto.displayName.trim(),
         isStaff: true,
         ...(dto.isManager !== undefined && { isManager: dto.isManager }),
         department: dto.department.trim(),
         jobTitle: dto.jobTitle.trim(),
-        responsibilities: dto.responsibilities ? dto.responsibilities.trim() : null,
+        ...(dto.responsibilities && { responsibilities: dto.responsibilities.trim() }),
       },
     });
 
-    await this.logAuditAction(adminId, 'STAFF_ACCOUNT_CREATE', `Created/upgraded staff account for ${updated.email} in ${updated.department}`, updated.id);
+    await this.logAuditAction(
+      adminId,
+      'STAFF_ACCOUNT_ONBOARD',
+      `Onboarded existing user ${updated.email} as ${updated.jobTitle} in ${updated.department} Department (Manager: ${updated.isManager})`,
+      updated.id,
+    );
+
+    await this.createNotification(updated.id, {
+      title: 'Internal Operations Onboarding',
+      body: `Congratulations! Your account has been appointed as ${updated.jobTitle} in the ${updated.department} Department.`,
+      icon: 'briefcase',
+    }).catch(() => {});
 
     return updated;
   }

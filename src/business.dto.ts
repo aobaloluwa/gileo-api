@@ -296,8 +296,7 @@ export class ToggleUserVerificationDto {
 }
 
 export class CreateStaffAccountDto {
-  @IsString() email!: string;
-  @IsString() displayName!: string;
+  @IsUUID() targetUserId!: string;
   @IsString() department!: string;
   @IsString() jobTitle!: string;
   @IsOptional() @IsBoolean() isManager?: boolean;
