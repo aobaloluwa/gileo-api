@@ -380,6 +380,7 @@ export class BusinessService {
       include: {
         service: true,
         assignedProvider: { select: { id: true, displayName: true, email: true, phoneNumber: true } },
+        onboarding: true,
         careReport: { select: { id: true, vitalsSummary: true, treatmentGiven: true, clinicalNotes: true, createdAt: true } },
         payments: { select: { reference: true, status: true, amountKobo: true, currency: true } },
       },
