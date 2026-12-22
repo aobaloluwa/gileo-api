@@ -324,6 +324,11 @@ export class BusinessController {
     return this.business.markNotificationsRead(r.user.userId);
   }
 
+  @Patch('notifications/read-all') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  markNotificationsReadAll(@Req() r: AuthRequest) {
+    return this.business.markNotificationsRead(r.user.userId);
+  }
+
   @Post('support/tickets') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   createSupportTicket(@Req() r: AuthRequest, @Body() dto: CreateSupportTicketDto) { return this.business.createSupportTicket(r.user.userId, dto); }
   @Get('support/tickets/mine') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
