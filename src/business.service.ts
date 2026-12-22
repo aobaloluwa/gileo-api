@@ -417,21 +417,64 @@ export class BusinessService {
   }
 
   async createCareOnboarding(userId: string, dto: CareOnboardingDto) {
-    await this.requireUser(userId);
+    const user = await this.requireUser(userId);
     if (!dto.consentToCareData) throw new BadRequestException('Consent is required before submitting care onboarding information.');
-    const request = await this.prisma.serviceRequest.findFirst({ where: { id: dto.serviceRequestId, userId }, include: { payments: true } });
+    const request = await this.prisma.serviceRequest.findFirst({
+      where: { id: dto.serviceRequestId, userId: user.id },
+      include: { service: true, assignedProvider: true },
+    });
     if (!request) throw new NotFoundException('Service request not found.');
-    if (request.status !== ServiceRequestStatus.PAID && request.status !== ServiceRequestStatus.ONBOARDING_REQUIRED) {
-      throw new BadRequestException('Care onboarding is available only after GILEO confirms the service and payment is verified.');
-    }
-    if (!request.payments.some(payment => payment.status === PaymentStatus.VERIFIED)) throw new BadRequestException('Verified payment is required before submitting care onboarding information.');
+
     const onboarding = await this.prisma.careOnboarding.upsert({
       where: { serviceRequestId: request.id },
-      create: { ...dto, userId, serviceRequestId: request.id },
-      update: { patientName: dto.patientName, contactPhone: dto.contactPhone, emergencyContactName: dto.emergencyContactName, emergencyContactPhone: dto.emergencyContactPhone, careNotes: dto.careNotes, consentToCareData: true },
+      create: {
+        patientName: dto.patientName.trim(),
+        contactPhone: dto.contactPhone.trim(),
+        emergencyContactName: dto.emergencyContactName.trim(),
+        emergencyContactPhone: dto.emergencyContactPhone.trim(),
+        careNotes: dto.careNotes ? dto.careNotes.trim() : null,
+        consentToCareData: true,
+        userId: user.id,
+        serviceRequestId: request.id,
+      },
+      update: {
+        patientName: dto.patientName.trim(),
+        contactPhone: dto.contactPhone.trim(),
+        emergencyContactName: dto.emergencyContactName.trim(),
+        emergencyContactPhone: dto.emergencyContactPhone.trim(),
+        careNotes: dto.careNotes ? dto.careNotes.trim() : null,
+        consentToCareData: true,
+      },
     });
-    await this.prisma.serviceRequest.update({ where: { id: request.id }, data: { status: ServiceRequestStatus.ONBOARDING_REQUIRED } });
-    return { message: 'Care onboarding submitted securely.', onboarding: { id: onboarding.id, serviceRequestId: onboarding.serviceRequestId, createdAt: onboarding.createdAt } };
+
+    const nextStatus = request.status === ServiceRequestStatus.SUBMITTED ? ServiceRequestStatus.ONBOARDING_REQUIRED : request.status;
+
+    await this.prisma.serviceRequest.update({
+      where: { id: request.id },
+      data: { status: nextStatus },
+    });
+
+    void this.notifyAdmins({
+      title: `Care Onboarding Received (#${request.reference})`,
+      body: `Patient care onboarding details submitted for ${request.service.title}. Check healthcare oversight to review.`,
+      icon: 'document-text',
+      iconBg: '#EFF6FF',
+      iconColor: '#2563EB',
+    }).catch(() => {});
+
+    if (request.assignedProviderId) {
+      void this.notificationsService.create(request.assignedProviderId, {
+        title: `Patient Onboarding Data Received (#${request.reference})`,
+        body: `Clinical care onboarding details for patient ${dto.patientName} have been received.`,
+        icon: 'medical',
+        iconBg: '#DCFCE7',
+        iconColor: '#16A34A',
+      }).catch(() => {});
+    }
+
+    await this.logAuditAction(user.id, 'CARE_ONBOARDING_SUBMITTED', `Submitted patient onboarding for care booking ${request.reference}`, request.id);
+
+    return { message: 'Care onboarding submitted securely.', onboarding };
   }
   async getCareOnboarding(userId: string, requestId: string) {
     const user = await this.requireUser(userId);
@@ -2231,6 +2274,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
           service: true,
           user: { select: { displayName: true, email: true, phoneNumber: true } },
           assignedProvider: { select: { displayName: true, email: true, phoneNumber: true } },
+          onboarding: true,
           careReport: true,
         },
         orderBy: { createdAt: 'desc' },
@@ -2429,6 +2473,17 @@ Step 4: Visa Sponsorship & Interview Preparation`,
             createdAt: r.createdAt.toISOString(),
             currentStep,
             stepName,
+            onboarding: r.onboarding
+              ? {
+                  id: r.onboarding.id,
+                  patientName: r.onboarding.patientName,
+                  contactPhone: r.onboarding.contactPhone,
+                  emergencyContactName: r.onboarding.emergencyContactName,
+                  emergencyContactPhone: r.onboarding.emergencyContactPhone,
+                  careNotes: r.onboarding.careNotes,
+                  createdAt: r.onboarding.createdAt.toISOString(),
+                }
+              : null,
             careReport: r.careReport
               ? {
                   id: r.careReport.id,
