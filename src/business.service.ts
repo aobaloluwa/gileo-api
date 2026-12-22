@@ -637,10 +637,36 @@ export class BusinessService {
 
   async listProducts(categoryId?: string) {
     await this.seedDemoProductsIfNeeded();
-    return this.prisma.product.findMany({
-      where: { status: ContentStatus.PUBLISHED, ...(categoryId ? { categoryId } : {}) },
-      include: { category: true, variants: { where: { isAvailable: true }, select: { id: true, name: true, size: true, colour: true, stock: true, sku: true } } },
-      orderBy: { createdAt: 'desc' },
+
+    const [products, bestSellerSales] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { status: ContentStatus.PUBLISHED, ...(categoryId ? { categoryId } : {}) },
+        include: { category: true, variants: { where: { isAvailable: true }, select: { id: true, name: true, size: true, colour: true, stock: true, sku: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.orderItem.groupBy({
+        by: ['productId'],
+        where: {
+          order: {
+            status: { in: [OrderStatus.PAID, OrderStatus.PROCESSING, OrderStatus.FULFILMENT, OrderStatus.SHIPPED, OrderStatus.DELIVERED] },
+          },
+        },
+        _sum: { quantity: true },
+        orderBy: { _sum: { quantity: 'desc' } },
+      }),
+    ]);
+
+    const topSalesMap = new Map(bestSellerSales.map((b) => [b.productId, b._sum.quantity || 0]));
+    const topProductIds = new Set(bestSellerSales.slice(0, 4).map((b) => b.productId));
+
+    return products.map((p) => {
+      const salesCount = topSalesMap.get(p.id) || 0;
+      const isBestSeller = topProductIds.has(p.id) || salesCount > 0;
+      return {
+        ...p,
+        salesCount,
+        isBestSeller,
+      };
     });
   }
   async createProduct(userId: string, dto: CreateProductDto) {
