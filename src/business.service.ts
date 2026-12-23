@@ -2812,21 +2812,74 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     };
   }
 
-  async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds: string[] }) {
-    await this.requirePermission(userId, 'COMMUNITY_MANAGE');
-    const allMembers = Array.from(new Set([userId, ...(dto.memberUserIds || [])]));
+  async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds?: string[] }) {
+    const user = await this.requireUser(userId);
+    const memberIds = Array.from(new Set([user.id, ...(dto.memberUserIds || [])]));
 
     const conv = await this.prisma.communityConversation.create({
       data: {
-        title: dto.title,
+        title: dto.title.trim(),
         isGroup: dto.isGroup ?? true,
         members: {
-          create: allMembers.map((uid) => ({ userId: uid })),
+          create: memberIds.map((uid) => ({ userId: uid })),
         },
+      },
+      include: {
+        members: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       },
     });
 
-    return { id: conv.id, title: conv.title, isGroup: conv.isGroup };
+    await this.prisma.communityMessage.create({
+      data: {
+        conversationId: conv.id,
+        senderId: user.id,
+        message: `Group chat "${conv.title}" created by ${user.displayName || 'Admin'}.`,
+        isSystem: true,
+      },
+    });
+
+    void this.createNotification(user.id, {
+      title: `Group Chat Created: "${conv.title}"`,
+      body: `You are now the group admin of ${conv.title}.`,
+      icon: 'chatbubbles',
+      iconBg: '#DBEAFE',
+      iconColor: '#2563EB',
+    }).catch(() => {});
+
+    await this.logAuditAction(user.id, 'GROUP_CHAT_CREATED', `Created group chat ${conv.title}`, conv.id);
+
+    return { id: conv.id, title: conv.title, isGroup: conv.isGroup, membersCount: conv.members.length, isGroupAdmin: true };
+  }
+
+  async removeGroupMember(requesterUserId: string, conversationId: string, memberUserId: string) {
+    const user = await this.requireUser(requesterUserId);
+    const conv = await this.prisma.communityConversation.findUnique({
+      where: { id: conversationId },
+      include: { members: { orderBy: { joinedAt: 'asc' } } },
+    });
+    if (!conv) throw new NotFoundException('Group conversation not found.');
+
+    const creatorMember = conv.members[0];
+    const isCreator = creatorMember?.userId === user.id;
+    const isMasterAdmin = user.role === UserRole.ADMIN || Boolean((user as any).isExecutive);
+
+    if (!isCreator && !isMasterAdmin) {
+      throw new ForbiddenException('Only the Group Admin or Master Admin can remove members from this group chat.');
+    }
+
+    await this.prisma.communityConversationMember.deleteMany({
+      where: { conversationId, userId: memberUserId },
+    });
+
+    void this.createNotification(memberUserId, {
+      title: `Removed from ${conv.title}`,
+      body: `You have been removed from the group chat "${conv.title}".`,
+      icon: 'close-circle',
+      iconBg: '#FEF2F2',
+      iconColor: '#EF4444',
+    }).catch(() => {});
+
+    return { success: true, message: 'Member removed from group chat.' };
   }
 
   async getMemberProfile(targetUserId: string) {
