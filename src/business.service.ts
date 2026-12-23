@@ -1359,71 +1359,32 @@ Step 4: Visa Sponsorship & Interview Preparation`,
   }
 
   async getConversations(userId: string) {
-    await this.requireVerifiedProfessional(userId);
+    const user = await this.requireUser(userId);
     await this.seedDemoCohortsAndCommunityIfNeeded();
 
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
-    const userDisplayName = user?.displayName || 'A verified professional';
-
-    const publicConvs = await this.prisma.communityConversation.findMany({
-      where: { isGroup: true },
-      select: { id: true },
-    });
-    for (const c of publicConvs) {
-      const existing = await this.prisma.communityConversationMember.findUnique({
-        where: { conversationId_userId: { conversationId: c.id, userId } },
-      });
-      if (!existing) {
-        await this.prisma.communityConversationMember.create({
-          data: { conversationId: c.id, userId },
-        }).catch(() => {});
-
-        const systemMsg = await this.prisma.communityMessage.create({
-          data: {
-            conversationId: c.id,
-            senderId: userId,
-            message: `${userDisplayName} joined the chat`,
-            isSystem: true,
-          },
-        }).catch(() => null);
-
-        if (systemMsg) {
-          this.messageEvents$.next({
-            conversationId: c.id,
-            message: {
-              id: systemMsg.id,
-              senderId: userId,
-              senderName: userDisplayName,
-              message: systemMsg.message,
-              isSystem: true,
-              createdAt: systemMsg.createdAt.getTime(),
-              isMe: false,
-            },
-          });
-        }
-      }
-    }
-
-    const memberships = await this.prisma.communityConversationMember.findMany({
-      where: { userId },
-      include: {
-        conversation: {
-          include: {
-            messages: {
-              orderBy: { createdAt: 'desc' },
-              take: 1,
-              include: { sender: { select: { displayName: true } } },
-            },
-            members: { include: { user: { select: { id: true, displayName: true } } } },
-          },
-        },
+    const allConvs = await this.prisma.communityConversation.findMany({
+      where: {
+        OR: [
+          { members: { some: { userId: user.id } } },
+          { isGroup: true },
+        ],
       },
+      include: {
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: { sender: { select: { displayName: true } } },
+        },
+        members: { include: { user: { select: { id: true, displayName: true } } } },
+      },
+      orderBy: { updatedAt: 'desc' },
     });
 
-    return memberships.map((m) => {
-      const c = m.conversation;
+    return allConvs.map((c) => {
       const lastMsg = c.messages[0];
       const creatorMember = c.members[0];
+      const isMember = c.members.some((m) => m.userId === user.id);
+
       return {
         id: c.id,
         title: c.title,
@@ -1432,7 +1393,8 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         lastMessage: lastMsg ? { text: lastMsg.message, senderName: lastMsg.sender?.displayName || 'Member', createdAt: lastMsg.createdAt.getTime() } : null,
         membersCount: c.members.length,
         creatorUserId: creatorMember?.userId,
-        isGroupAdmin: creatorMember?.userId === userId,
+        isGroupAdmin: creatorMember?.userId === user.id || user.role === UserRole.ADMIN,
+        isMember,
       };
     });
   }
@@ -1602,17 +1564,14 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const user = await this.requireUser(userId);
     const msg = await this.prisma.communityMessage.findUnique({
       where: { id: messageId },
-      include: { conversation: { include: { members: { orderBy: { joinedAt: 'asc' } } } } },
     });
     if (!msg) throw new NotFoundException('Message not found.');
 
     const isSender = msg.senderId === user.id;
-    const groupCreator = msg.conversation?.members[0]?.userId;
-    const isGroupAdmin = groupCreator === user.id;
     const isMasterAdmin = user.role === UserRole.ADMIN || Boolean((user as any).isExecutive);
 
-    if (!isSender && !isGroupAdmin && !isMasterAdmin) {
-      throw new ForbiddenException('You can only delete your own messages or messages in a group you manage.');
+    if (!isSender && !isMasterAdmin) {
+      throw new ForbiddenException('You can only delete your own sent messages.');
     }
 
     await this.prisma.communityMessage.delete({ where: { id: messageId } });
