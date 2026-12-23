@@ -194,7 +194,7 @@ export class AssignSupportTicketDto {
 export class CreateConversationDto {
   @IsString() @MinLength(2) @MaxLength(160) title!: string;
   @IsOptional() @IsBoolean() isGroup?: boolean;
-  @IsArray() @IsUUID('4', { each: true }) memberUserIds!: string[];
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) memberUserIds?: string[];
 }
 
 export class SendMessageDto {
