@@ -1545,31 +1545,78 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     // Emit real-time event to stream listeners
     this.messageEvents$.next({ conversationId, message: formattedMsg });
 
+    // Dispatch notifications to all other members of this conversation
+    void (async () => {
+      try {
+        const convMembers = await this.prisma.communityConversationMember.findMany({
+          where: { conversationId, NOT: { userId } },
+          select: { userId: true },
+        });
+
+        if (convMembers.length > 0) {
+          const conv = await this.prisma.communityConversation.findUnique({
+            where: { id: conversationId },
+            select: { title: true },
+          });
+          const convTitle = conv?.title || 'Community Group';
+          const senderName = msg.sender?.displayName || 'Community Member';
+
+          await this.prisma.notification.createMany({
+            data: convMembers.map((m) => ({
+              userId: m.userId,
+              title: `New Message in "${convTitle}"`,
+              body: `${senderName}: ${(text || 'Sent a media attachment').slice(0, 100)}`,
+              icon: 'chatbubbles',
+              iconBg: '#DBEAFE',
+              iconColor: '#2563EB',
+            })),
+          });
+        }
+      } catch {}
+    })();
+
     return formattedMsg;
   }
 
   async editMessage(userId: string, messageId: string, newText: string) {
-    await this.requireVerifiedProfessional(userId);
+    const user = await this.requireUser(userId);
     const msg = await this.prisma.communityMessage.findUnique({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found.');
-    if (msg.senderId !== userId) throw new ForbiddenException('You can only edit your own messages.');
+    if (msg.senderId !== user.id) throw new ForbiddenException('You can only edit your own messages.');
 
     const updated = await this.prisma.communityMessage.update({
       where: { id: messageId },
       data: { message: newText.trim() },
     });
+
+    // Emit real-time edit event
+    this.messageEvents$.next({ conversationId: msg.conversationId, message: { id: updated.id, message: updated.message, isEdited: true } });
+
     return { id: updated.id, message: updated.message, success: true };
   }
 
   async deleteMessage(userId: string, messageId: string) {
-    await this.requireVerifiedProfessional(userId);
-    const msg = await this.prisma.communityMessage.findUnique({ where: { id: messageId } });
+    const user = await this.requireUser(userId);
+    const msg = await this.prisma.communityMessage.findUnique({
+      where: { id: messageId },
+      include: { conversation: { include: { members: { orderBy: { joinedAt: 'asc' } } } } },
+    });
     if (!msg) throw new NotFoundException('Message not found.');
-    if (msg.senderId !== userId) {
-      await this.requirePermission(userId, 'COMMUNITY_MANAGE');
+
+    const isSender = msg.senderId === user.id;
+    const groupCreator = msg.conversation?.members[0]?.userId;
+    const isGroupAdmin = groupCreator === user.id;
+    const isMasterAdmin = user.role === UserRole.ADMIN || Boolean((user as any).isExecutive);
+
+    if (!isSender && !isGroupAdmin && !isMasterAdmin) {
+      throw new ForbiddenException('You can only delete your own messages or messages in a group you manage.');
     }
 
     await this.prisma.communityMessage.delete({ where: { id: messageId } });
+
+    // Emit real-time delete event
+    this.messageEvents$.next({ conversationId: msg.conversationId, message: { id: messageId, isDeleted: true } as any });
+
     return { success: true, message: 'Message deleted successfully.' };
   }
 
