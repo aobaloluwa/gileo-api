@@ -193,6 +193,7 @@ export class AssignSupportTicketDto {
 
 export class CreateConversationDto {
   @IsString() @MinLength(2) @MaxLength(160) title!: string;
+  @IsOptional() @IsString() description?: string;
   @IsOptional() @IsBoolean() isGroup?: boolean;
   @IsOptional() @IsArray() @IsUUID('4', { each: true }) memberUserIds?: string[];
 }
