@@ -175,6 +175,11 @@ export class BusinessController {
     return this.business.deleteMessage(r.user.userId, id);
   }
 
+  @Get('community/conversations/:id/members') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
+  getConversationMembers(@Req() r: AuthRequest, @Param('id') conversationId: string) {
+    return this.business.getConversationMembers(r.user.userId, conversationId);
+  }
+
   @Delete('community/conversations/:id/members/:memberUserId') @UseGuards(JwtAuthGuard) @ApiBearerAuth()
   removeGroupMember(
     @Req() r: AuthRequest,

@@ -1423,6 +1423,7 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     return memberships.map((m) => {
       const c = m.conversation;
       const lastMsg = c.messages[0];
+      const creatorMember = c.members[0];
       return {
         id: c.id,
         title: c.title,
@@ -1430,6 +1431,8 @@ Step 4: Visa Sponsorship & Interview Preparation`,
         updatedAt: c.updatedAt.getTime(),
         lastMessage: lastMsg ? { text: lastMsg.message, senderName: lastMsg.sender?.displayName || 'Member', createdAt: lastMsg.createdAt.getTime() } : null,
         membersCount: c.members.length,
+        creatorUserId: creatorMember?.userId,
+        isGroupAdmin: creatorMember?.userId === userId,
       };
     });
   }
@@ -2857,6 +2860,35 @@ Step 4: Visa Sponsorship & Interview Preparation`,
       totalPages,
       hasNextPage,
     };
+  }
+
+  async getConversationMembers(userId: string, conversationId: string) {
+    await this.requireUser(userId);
+    const conv = await this.prisma.communityConversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        members: {
+          include: {
+            user: {
+              select: { id: true, displayName: true, email: true, isVerifiedProfessional: true, isHealthcareProvider: true, role: true },
+            },
+          },
+          orderBy: { joinedAt: 'asc' },
+        },
+      },
+    });
+
+    if (!conv) throw new NotFoundException('Conversation not found.');
+
+    const creatorUserId = conv.members[0]?.userId;
+
+    return conv.members.map((m) => ({
+      id: m.user.id,
+      name: m.user.displayName || m.user.email?.split('@')[0] || 'Gileo Member',
+      role: m.user.isVerifiedProfessional ? 'Verified Professional Nurse' : 'Registered Member',
+      isAdmin: m.userId === creatorUserId || m.user.role === UserRole.ADMIN,
+      avatar: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=150',
+    }));
   }
 
   async createConversation(userId: string, dto: { title: string; isGroup?: boolean; memberUserIds?: string[] }) {
