@@ -1696,12 +1696,16 @@ Step 4: Visa Sponsorship & Interview Preparation`,
     const user = await this.requireUser(userId);
     const profile = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { isHealthcareProvider: true, isVerifiedProfessional: true, role: true },
+      select: { isHealthcareProvider: true, isVerifiedProfessional: true, isExecutive: true, role: true },
     });
-    const hasAccess = Boolean(profile?.isHealthcareProvider || profile?.isVerifiedProfessional || profile?.role === 'ADMIN');
-    if (!hasAccess) {
-      throw new ForbiddenException('Access restricted to approved GILEO Healthcare Providers.');
+
+    const isApprovedProvider = Boolean(profile?.isHealthcareProvider);
+    const isAdminOverride = Boolean(profile?.role === UserRole.ADMIN || profile?.isExecutive);
+
+    if (!isApprovedProvider && !isAdminOverride) {
+      throw new ForbiddenException('Access restricted strictly to approved GILEO Healthcare Providers. Verified Professionals must obtain Healthcare Provider approval from the clinical directorate to receive job assignments.');
     }
+
     return user;
   }
 
